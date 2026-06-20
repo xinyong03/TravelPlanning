@@ -2,13 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 class AppTheme {
-  static const Color primaryColor = Color(0xFF1E88E5); // Premium Blue
-  static const Color secondaryColor = Color(0xFF0D47A1); // Dark Blue
-  static const Color backgroundColor = Color(0xFFF7F9FA); // Off-white/Gray
-  static const Color textColor = Color(0xFF222222); // Dark Gray
-  static const Color subtitleColor = Color(0xFF717171); // Light Gray
+  static const Color primaryColor = Color(0xFF4392A4); // "Secondary" in design system (used for links/accents)
+  static const Color secondaryColor = Color(0xFF0F292F); // "Primary" in design system (used for buttons/text)
+  static const Color tertiaryColor = Color(0xFF2E4D44); // "Tertiary" in design system
+  static const Color neutralColor = Color(0xFF64748B); // "Neutral" in design system
+  static const Color backgroundColor = Color(0xFFF4F7F9); // Light background
+  static const Color textColor = Color(0xFF0F292F); // Dark slate for main text
+  static const Color subtitleColor = Color(0xFF64748B); // Slate gray for subtitles
   static const Color inputBackgroundColor = Color(0xFFFFFFFF);
-  static const Color borderColor = Color(0xFFEBEBEB);
+  static const Color borderColor = Color(0xFFE2E8F0);
 
   static ThemeData get lightTheme {
     return ThemeData(
@@ -47,7 +49,7 @@ class AppTheme {
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: primaryColor,
+          backgroundColor: secondaryColor,
           foregroundColor: Colors.white,
           elevation: 0,
           shape: RoundedRectangleBorder(

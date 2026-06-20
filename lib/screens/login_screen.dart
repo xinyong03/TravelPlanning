@@ -23,8 +23,8 @@ class _LoginScreenState extends State<LoginScreen> {
   void initState() {
     super.initState();
     _authSubscription = Supabase.instance.client.auth.onAuthStateChange.listen((data) {
-      final AuthChangeEvent event = data.event;
-      if (event == AuthChangeEvent.signedIn) {
+      final Session? session = data.session;
+      if (session != null) {
         if (mounted) {
           Navigator.pushReplacement(
             context,
@@ -184,10 +184,10 @@ class _LoginScreenState extends State<LoginScreen> {
                       border: Border.all(color: const Color(0xFFEBEBEB)),
                     ),
                     child: Image.network(
-                      'https://img.icons8.com/color/48/000000/google-logo.png',
-                      height: 32,
-                      width: 32,
-                      errorBuilder: (context, error, stackTrace) => const Icon(Icons.g_mobiledata, size: 32),
+                      'https://upload.wikimedia.org/wikipedia/commons/thumb/c/c1/Google_%22G%22_logo.svg/120px-Google_%22G%22_logo.svg.png',
+                      height: 28,
+                      width: 28,
+                      errorBuilder: (context, error, stackTrace) => const Text('G', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Color(0xFF4285F4))),
                     ),
                   ),
                 ),

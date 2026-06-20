@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'home_screen.dart';
 import 'profile_screen.dart';
+import 'budget_screen.dart';
+import 'my_trips_screen.dart';
 
 class MainScreen extends StatefulWidget {
   const MainScreen({Key? key}) : super(key: key);
@@ -15,8 +17,8 @@ class _MainScreenState extends State<MainScreen> {
   final List<Widget> _screens = [
     const Center(child: Text('AI Picks - Coming Soon ✨')),
     const HomeScreen(), // Now acting as the "Search/Discover" feed
-    const Center(child: Text('My Trips - Coming Soon 🗺️')),
-    const Center(child: Text('Budget - Coming Soon 💳')),
+    const MyTripsScreen(),
+    const BudgetScreen(),
     const ProfileScreen(),
   ];
 

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'login_screen.dart';
 import 'past_trips_screen.dart';
+import 'settings_screen.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({Key? key}) : super(key: key);
@@ -23,44 +24,103 @@ class ProfileScreen extends StatelessWidget {
     final String displayName = user?.userMetadata?['full_name'] ?? user?.email ?? 'Traveler';
 
     return Scaffold(
+      backgroundColor: const Color(0xFFF1F5F9),
       appBar: AppBar(
-        title: const Text(
-          'Profile',
-          style: TextStyle(
-            fontSize: 26,
-            fontWeight: FontWeight.bold,
-            color: Color(0xFF222222),
-          ),
-        ),
         backgroundColor: Colors.transparent,
         elevation: 0,
-        centerTitle: false,
         actions: [
           IconButton(
-            icon: const Icon(Icons.settings_outlined, color: Color(0xFF222222), size: 28),
+            icon: const Icon(Icons.notifications_none, color: Color(0xFF222222), size: 28),
             onPressed: () {},
+          ),
+          IconButton(
+            icon: const Icon(Icons.settings_outlined, color: Color(0xFF222222), size: 28),
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const SettingsScreen()),
+              );
+            },
           ),
           const SizedBox(width: 8),
         ],
       ),
       body: SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(24.0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const CircleAvatar(
-                radius: 50,
-                backgroundColor: Color(0xFFE8F2FB),
-                child: Icon(Icons.person, size: 50, color: Color(0xFF1E88E5)),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                displayName,
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.titleLarge,
+              Row(
+                children: [
+                  ClipOval(
+                    child: Image.network(
+                      'https://images.unsplash.com/photo-1494790108377-be9c29b29330?q=80&w=200&auto=format&fit=crop',
+                      width: 80,
+                      height: 80,
+                      fit: BoxFit.cover,
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          displayName,
+                          style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Color(0xFF111111)),
+                          overflow: TextOverflow.ellipsis,
+                          maxLines: 1,
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          user?.email ?? 'sarah.lim@email.com',
+                          style: const TextStyle(fontSize: 14, color: Color(0xFF64748B)),
+                          overflow: TextOverflow.ellipsis,
+                          maxLines: 1,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: 32),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    'Travel Stats',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF1E293B)),
+                  ),
+                  TextButton(
+                    style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(0, 0), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                    onPressed: () {},
+                    child: const Text(
+                      'View All',
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF10B981)),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.symmetric(vertical: 20),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: [
+                    _buildStatCol(Icons.card_travel, const Color(0xFFEFF6FF), const Color(0xFF3B82F6), '12', 'Trips'),
+                    _buildStatCol(Icons.public, const Color(0xFFECFDF5), const Color(0xFF10B981), '5', 'Countries'),
+                    _buildStatCol(Icons.domain, const Color(0xFFF5F3FF), const Color(0xFF8B5CF6), '28', 'Cities'),
+                    _buildStatCol(Icons.pie_chart_outline, const Color(0xFFFFF7ED), const Color(0xFFF59E0B), '126', 'Days Traveled'),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 24),
               
               // Settings List
               Container(
@@ -101,7 +161,7 @@ class ProfileScreen extends StatelessWidget {
                     const Divider(height: 1, color: Color(0xFFF0F0F0)),
                     _buildSettingItem(
                       Icons.history, 
-                      'Past Trips', 
+                      'My Trips', 
                       Colors.teal.shade50, 
                       Colors.teal,
                       onTap: () {
@@ -124,7 +184,7 @@ class ProfileScreen extends StatelessWidget {
                 ),
               ),
               
-              const Spacer(),
+              const SizedBox(height: 32),
               ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: Colors.red.shade50,
@@ -167,6 +227,21 @@ class ProfileScreen extends StatelessWidget {
         color: Color(0xFFC4C4C4)
       ),
       onTap: onTap ?? () {},
+    );
+  }
+
+  Widget _buildStatCol(IconData icon, Color bgColor, Color iconColor, String count, String label) {
+    return Column(
+      children: [
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(color: bgColor, shape: BoxShape.circle),
+          child: Icon(icon, color: iconColor, size: 20),
+        ),
+        const SizedBox(height: 8),
+        Text(count, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF1E293B))),
+        Text(label, style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
+      ],
     );
   }
 }

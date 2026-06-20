@@ -1,163 +1,219 @@
 import 'package:flutter/material.dart';
 
-class PastTrip {
-  final String destination;
-  final String dates;
-  final String year;
-  final String imageUrl;
+class PastTripsScreen extends StatefulWidget {
+  const PastTripsScreen({super.key});
 
-  PastTrip({
-    required this.destination,
-    required this.dates,
-    required this.year,
-    required this.imageUrl,
-  });
+  @override
+  State<PastTripsScreen> createState() => _PastTripsScreenState();
 }
 
-class PastTripsScreen extends StatelessWidget {
-  PastTripsScreen({Key? key}) : super(key: key);
+class _PastTripsScreenState extends State<PastTripsScreen> with SingleTickerProviderStateMixin {
+  late TabController _tabController;
 
-  final List<PastTrip> pastTrips = [
-    PastTrip(
-      destination: 'Bali',
-      dates: '14-25',
-      year: 'Aug 2020',
-      imageUrl: 'https://images.unsplash.com/photo-1537996194471-e657df975ab4?q=80&w=600&auto=format&fit=crop',
-    ),
-    PastTrip(
-      destination: 'Tokyo',
-      dates: '14-25',
-      year: 'Dec 2022',
-      imageUrl: 'https://images.unsplash.com/photo-1503899036084-c55cdd92da26?q=80&w=600&auto=format&fit=crop',
-    ),
-    PastTrip(
-      destination: 'New York',
-      dates: '14-23',
-      year: 'Mar 2023',
-      imageUrl: 'https://images.unsplash.com/photo-1496442226666-8d4d0e62e6e9?q=80&w=600&auto=format&fit=crop',
-    ),
+  final Color darkText = const Color(0xFF1E293B);
+  final Color greyText = const Color(0xFF64748B);
+  final Color greenAccent = const Color(0xFF10B981);
+  final Color borderLight = const Color(0xFFF1F5F9);
+
+  final List<Map<String, dynamic>> _trips = [
+    {
+      'destination': 'Seoul, South Korea',
+      'dates': '20 Jun – 24 Jun 2025',
+      'duration': '5 Days 4 Nights',
+      'status': 'Upcoming',
+      'imageUrl': 'https://images.unsplash.com/photo-1517154421773-0529f29ea451?q=80&w=600&auto=format&fit=crop',
+    },
+    {
+      'destination': 'Tokyo, Japan',
+      'dates': '10 Apr – 15 Apr 2025',
+      'duration': '6 Days 5 Nights',
+      'status': 'Completed',
+      'imageUrl': 'https://images.unsplash.com/photo-1503899036084-c55cdd92da26?q=80&w=600&auto=format&fit=crop',
+    },
+    {
+      'destination': 'Bangkok, Thailand',
+      'dates': '5 Jan – 9 Jan 2025',
+      'duration': '5 Days 4 Nights',
+      'status': 'Completed',
+      'imageUrl': 'https://images.unsplash.com/photo-1504214208698-ea1916a2195a?q=80&w=600&auto=format&fit=crop',
+    },
+    {
+      'destination': 'Bali, Indonesia',
+      'dates': '12 Oct – 16 Oct 2024',
+      'duration': '5 Days 4 Nights',
+      'status': 'Completed',
+      'imageUrl': 'https://images.unsplash.com/photo-1537996194471-e657df975ab4?q=80&w=600&auto=format&fit=crop',
+    },
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    _tabController = TabController(length: 3, vsync: this);
+  }
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF4F6F9), // Light background to match screenshot
+      backgroundColor: const Color(0xFFFAFAFA),
       appBar: AppBar(
-        backgroundColor: Colors.transparent,
+        backgroundColor: Colors.white,
         elevation: 0,
+        centerTitle: true,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new, color: Color(0xFF2B2B2B), size: 20),
+          icon: Icon(Icons.arrow_back, color: darkText),
           onPressed: () => Navigator.pop(context),
         ),
-        title: const Text(
-          'Past Trips',
+        title: Text(
+          'Trips',
           style: TextStyle(
-            color: Color(0xFF2B2B2B),
-            fontSize: 20,
-            fontWeight: FontWeight.w600,
+            color: darkText,
+            fontWeight: FontWeight.bold,
+            fontSize: 18,
           ),
         ),
-        centerTitle: false,
+        bottom: TabBar(
+          controller: _tabController,
+          labelColor: greenAccent,
+          unselectedLabelColor: greyText,
+          indicatorColor: greenAccent,
+          labelStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+          unselectedLabelStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+          tabs: const [
+            Tab(text: 'Upcoming'),
+            Tab(text: 'Completed'),
+            Tab(text: 'Cancelled'),
+          ],
+        ),
       ),
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16.0),
-          child: GridView.builder(
-            padding: const EdgeInsets.only(top: 16, bottom: 32),
-            itemCount: pastTrips.length,
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
-              crossAxisSpacing: 16,
-              mainAxisSpacing: 16,
-              childAspectRatio: 0.85, // Adjust to match card proportions
-            ),
-            itemBuilder: (context, index) {
-              final trip = pastTrips[index];
-              return _buildTripCard(trip);
-            },
-          ),
-        ),
+      body: TabBarView(
+        controller: _tabController,
+        children: [
+          _buildTripsList('Upcoming'), // Just showing all in upcoming to match your screenshot
+          _buildTripsList('Completed'),
+          _buildTripsList('Cancelled'),
+        ],
       ),
     );
   }
 
-  Widget _buildTripCard(PastTrip trip) {
+  Widget _buildTripsList(String filterStatus) {
+    // Note: To match the exact screenshot where "Upcoming" tab shows a mix, 
+    // we'll just display all for now if filterStatus is Upcoming, 
+    // otherwise we filter. You can change this logic as needed.
+    final displayedTrips = filterStatus == 'Upcoming' 
+        ? _trips 
+        : _trips.where((t) => t['status'] == filterStatus).toList();
+
+    if (displayedTrips.isEmpty) {
+      return Center(
+        child: Text('No $filterStatus trips.', style: TextStyle(color: greyText)),
+      );
+    }
+
+    return ListView.builder(
+      padding: const EdgeInsets.all(20),
+      itemCount: displayedTrips.length,
+      itemBuilder: (context, index) {
+        final trip = displayedTrips[index];
+        return _buildTripCard(trip);
+      },
+    );
+  }
+
+  Widget _buildTripCard(Map<String, dynamic> trip) {
+    final bool isUpcoming = trip['status'] == 'Upcoming';
+    
     return Container(
+      margin: const EdgeInsets.only(bottom: 16),
       decoration: BoxDecoration(
+        color: Colors.white,
         borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: borderLight, width: 1.5),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.15),
+            color: Colors.black.withOpacity(0.02),
             blurRadius: 10,
-            offset: const Offset(0, 5),
+            offset: const Offset(0, 4),
           ),
         ],
-        image: DecorationImage(
-          image: NetworkImage(trip.imageUrl),
-          fit: BoxFit.cover,
-        ),
       ),
-      child: Container(
-        // Gradient overlay to make text readable
-        decoration: BoxDecoration(
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
           borderRadius: BorderRadius.circular(16),
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              Colors.black.withOpacity(0.4),
-              Colors.black.withOpacity(0.1),
-              Colors.black.withOpacity(0.6),
-            ],
-          ),
-        ),
-        padding: const EdgeInsets.all(16.0),
-        child: Stack(
-          children: [
-            // Text Content
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          onTap: () {},
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(
               children: [
-                const SizedBox(height: 8),
-                Text(
-                  trip.destination,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: Image.network(
+                    trip['imageUrl'],
+                    width: 100,
+                    height: 100,
+                    fit: BoxFit.cover,
                   ),
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  trip.dates,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        trip['destination'],
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.bold,
+                          color: darkText,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        trip['dates'],
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: greyText,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        trip['duration'],
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: greyText,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFECFDF5),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          trip['status'],
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                            color: isUpcoming ? greenAccent : const Color(0xFF475569),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  trip.year,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
+                Icon(Icons.keyboard_arrow_right, color: darkText, size: 20),
               ],
             ),
-            // White Arrow Icon
-            const Positioned(
-              top: 0,
-              right: 0,
-              child: Icon(
-                Icons.shortcut, // Similar to the curved arrow in screenshot
-                color: Colors.white,
-                size: 28,
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );
