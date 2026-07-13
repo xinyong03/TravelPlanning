@@ -1,7 +1,18 @@
 import 'package:flutter/material.dart';
 
 class EditBudgetScreen extends StatefulWidget {
-  const EditBudgetScreen({super.key});
+  final Map<String, dynamic>? tripData;
+  final double totalBudget;
+  final Map<String, dynamic>? parsedBudget;
+  final List<Map<String, dynamic>> parsedCategories;
+
+  const EditBudgetScreen({
+    super.key,
+    this.tripData,
+    this.totalBudget = 0,
+    this.parsedBudget,
+    this.parsedCategories = const [],
+  });
 
   @override
   State<EditBudgetScreen> createState() => _EditBudgetScreenState();
@@ -13,11 +24,63 @@ class _EditBudgetScreenState extends State<EditBudgetScreen> {
   final Color greenAccent = const Color(0xFF10B981);
   final Color borderLight = const Color(0xFFE2E8F0);
 
-  final TextEditingController _tripNameController = TextEditingController(text: 'Seoul Trip');
-  final TextEditingController _datesController = TextEditingController(text: '20 Jun - 24 Jun 2025 (5 Days)');
-  final TextEditingController _totalBudgetController = TextEditingController(text: 'RM 4,280');
+  late TextEditingController _tripNameController;
+  late TextEditingController _datesController;
+  late TextEditingController _totalBudgetController;
   
   String _currency = 'MYR (RM)';
+
+  @override
+  void initState() {
+    super.initState();
+    String tName = widget.tripData?['destination'] ?? 'Unknown Trip';
+    String datesStr = _formatDates(widget.tripData);
+    
+    _tripNameController = TextEditingController(text: tName);
+    _datesController = TextEditingController(text: datesStr);
+    _totalBudgetController = TextEditingController(text: 'RM ${widget.totalBudget.toStringAsFixed(0)}');
+  }
+
+  String _formatDates(Map<String, dynamic>? trip) {
+    if (trip == null) return '';
+    try {
+      if (trip['start_date'] != null && trip['end_date'] != null) {
+        DateTime start = DateTime.parse(trip['start_date']);
+        DateTime end = DateTime.parse(trip['end_date']);
+        int days = end.difference(start).inDays + 1;
+        String startStr = _formatDateStr(start);
+        String endStr = '${end.day} ${_monthName(end.month)} ${end.year}';
+        return '$startStr - $endStr ($days Days)';
+      }
+    } catch (_) {}
+    return '';
+  }
+  
+  String _formatDateStr(DateTime date) {
+    return '${date.day} ${_monthName(date.month)}';
+  }
+
+  String _monthName(int month) {
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return months[month - 1];
+  }
+
+  Map<String, dynamic> _getCategoryStyle(String name) {
+    name = name.toLowerCase();
+    if (name.contains('accommodation') || name.contains('hotel')) {
+      return {'icon': Icons.hotel_outlined, 'iconColor': const Color(0xFF3B82F6), 'iconBg': const Color(0xFFEFF6FF)};
+    } else if (name.contains('food') || name.contains('dining')) {
+      return {'icon': Icons.restaurant_outlined, 'iconColor': const Color(0xFFF59E0B), 'iconBg': const Color(0xFFFFF7ED)};
+    } else if (name.contains('transport')) {
+      return {'icon': Icons.directions_bus_outlined, 'iconColor': const Color(0xFF8B5CF6), 'iconBg': const Color(0xFFF3E8FF)};
+    } else if (name.contains('attraction') || name.contains('activity')) {
+      return {'icon': Icons.local_activity_outlined, 'iconColor': const Color(0xFFEC4899), 'iconBg': const Color(0xFFFAF5FF)};
+    } else if (name.contains('shopping')) {
+      return {'icon': Icons.shopping_bag_outlined, 'iconColor': greenAccent, 'iconBg': const Color(0xFFECFDF5)};
+    } else {
+      return {'icon': Icons.more_horiz, 'iconColor': const Color(0xFF64748B), 'iconBg': const Color(0xFFF1F5F9)};
+    }
+  }
 
   @override
   void dispose() {
@@ -113,17 +176,28 @@ class _EditBudgetScreenState extends State<EditBudgetScreen> {
                   title: 'Budget Breakdown',
                   child: Column(
                     children: [
-                      _buildBreakdownRow(Icons.hotel_outlined, const Color(0xFFEFF6FF), const Color(0xFF3B82F6), 'Accommodation', '39%', 'RM 1,680'),
-                      _buildBreakdownRow(Icons.restaurant_outlined, const Color(0xFFFFF7ED), const Color(0xFFF59E0B), 'Food & Dining', '26%', 'RM 1,120'),
-                      _buildBreakdownRow(Icons.directions_transit_outlined, const Color(0xFFF3E8FF), const Color(0xFF9333EA), 'Transport', '18%', 'RM 780'),
-                      _buildBreakdownRow(Icons.confirmation_num_outlined, const Color(0xFFECFDF5), greenAccent, 'Attractions & Activities', '10%', 'RM 420'),
-                      _buildBreakdownRow(Icons.more_horiz, const Color(0xFFF1F5F9), greyText, 'Others', '7%', 'RM 280'),
+                      if (widget.parsedCategories.isEmpty)
+                        const Padding(
+                          padding: EdgeInsets.all(20),
+                          child: Text('No categories available.', style: TextStyle(color: Colors.grey)),
+                        ),
+                      ...widget.parsedCategories.map((cat) {
+                        final style = _getCategoryStyle(cat['name']);
+                        return _buildBreakdownRow(
+                          style['icon'],
+                          style['iconBg'],
+                          style['iconColor'],
+                          cat['name'],
+                          '${cat['percentage']}%',
+                          cat['amount'].toString(),
+                        );
+                      }).toList(),
                       const Divider(height: 32, color: Color(0xFFF1F5F9)),
                       Row(
                         children: [
                           Expanded(child: Text('Total', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: darkText))),
                           SizedBox(width: 50, child: Text('100%', textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: greyText))),
-                          SizedBox(width: 80, child: Text('RM 4,280', textAlign: TextAlign.right, style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: greenAccent))),
+                          SizedBox(width: 80, child: Text('RM ${widget.totalBudget.toStringAsFixed(0)}', textAlign: TextAlign.right, style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: greenAccent))),
                         ],
                       ),
                     ],

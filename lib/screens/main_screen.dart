@@ -12,10 +12,9 @@ class MainScreen extends StatefulWidget {
 }
 
 class _MainScreenState extends State<MainScreen> {
-  int _currentIndex = 1; // Default to Search (index 1)
+  int _currentIndex = 0; // Default to Explore (index 0)
 
   final List<Widget> _screens = [
-    const Center(child: Text('AI Picks - Coming Soon ✨')),
     const HomeScreen(), // Now acting as the "Search/Discover" feed
     const MyTripsScreen(),
     const BudgetScreen(),
@@ -41,11 +40,6 @@ class _MainScreenState extends State<MainScreen> {
         selectedFontSize: 12,
         unselectedFontSize: 12,
         items: const [
-          BottomNavigationBarItem(
-            icon: Icon(Icons.auto_awesome_outlined),
-            activeIcon: Icon(Icons.auto_awesome),
-            label: 'AI Picks',
-          ),
           BottomNavigationBarItem(
             icon: Icon(Icons.explore_outlined),
             activeIcon: Icon(Icons.explore),

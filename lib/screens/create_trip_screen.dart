@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'dart:async';
 import '../services/ai_service.dart';
 import '../services/supabase_service.dart';
 import '../services/places_service.dart';
@@ -18,6 +19,8 @@ class _CreateTripScreenState extends State<CreateTripScreen> {
   // State variables
   bool _isLoading = false;
   final _tripNameController = TextEditingController();
+  String? _tripNameError;
+  Timer? _debounce;
   String? _destination;
   DateTime? _startDate;
   DateTime? _endDate;
@@ -41,6 +44,7 @@ class _CreateTripScreenState extends State<CreateTripScreen> {
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _tripNameController.dispose();
     _specialReqController.dispose();
     super.dispose();
@@ -84,8 +88,58 @@ class _CreateTripScreenState extends State<CreateTripScreen> {
   }
 
   Future<void> _generateItinerary() async {
-    setState(() => _isLoading = true);
+    // Validate required fields
+    List<String> missingFields = [];
+    if (_tripNameController.text.trim().isEmpty) missingFields.add('Trip Name');
+    if (_destination == null || _destination!.trim().isEmpty) missingFields.add('Destination');
+    if (_startDate == null || _endDate == null) missingFields.add('Dates');
+    if (_selectedTraveler == null) missingFields.add('Number of Travelers');
+    if (_selectedInterests.isEmpty) missingFields.add('Interests');
+    if (_selectedPace == null) missingFields.add('Travel Pace');
+    if (_accommodation == null) missingFields.add('Accommodation Type');
+    if (_budgetRange == null || _budgetRange!.replaceAll('RM', '').trim().isEmpty) missingFields.add('Budget');
+    if (_selectedAttractions == null || _selectedAttractions!.isEmpty) missingFields.add('Attractions');
 
+    if (missingFields.isNotEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Please complete the following required fields:\n${missingFields.join(', ')}'),
+          backgroundColor: Colors.redAccent,
+          duration: const Duration(seconds: 4),
+        ),
+      );
+      return;
+    }
+
+    setState(() {
+      _isLoading = true;
+    });
+
+    final tripTitle = _tripNameController.text.isNotEmpty
+        ? _tripNameController.text
+        : 'AI Trip to ${_destination?.split(',').first ?? 'Somewhere'}';
+
+    try {
+      // Step 0: Validate uniqueness before making expensive AI call
+      final isDuplicate = await SupabaseService.isDuplicateTripName(tripTitle);
+      if (isDuplicate) {
+        if (mounted) setState(() => _isLoading = false);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('A trip with this name already exists. Please choose a different name.'),
+              backgroundColor: Colors.redAccent,
+              duration: Duration(seconds: 3),
+            ),
+          );
+        }
+        return;
+      }
+    } catch (e) {
+      print('Error checking duplicate trip name: $e');
+    }
+
+    // Step 1: Generate AI Itinerary
     String dates = 'Trip dates not added';
     if (_startDate != null && _endDate != null) {
       final format = DateFormat('d MMM');
@@ -107,14 +161,20 @@ class _CreateTripScreenState extends State<CreateTripScreen> {
       travelStyle: _selectedPace ?? 'Standard',
       travelers: _selectedTraveler ?? 'Solo',
       duration: _calculateDuration(),
+      accommodation: _accommodation,
       selectedAttractions: attractionNames,
     );
 
-    // Step 2: Save trip to Supabase database
-    final tripTitle = _tripNameController.text.isNotEmpty
-        ? _tripNameController.text
-        : 'AI Trip to ${_destination?.split(',').first ?? 'Somewhere'}';
+    // Step 2: Fetch Destination Photo
+    String tripImageUrl = 'https://images.unsplash.com/photo-1517154421773-0529f29ea451?q=80&w=600&auto=format&fit=crop';
+    if (_destination != null && _destination!.isNotEmpty) {
+      final fetchedImage = await PlacesService.fetchPlacePhotoUrl(_destination!);
+      if (fetchedImage != null) {
+        tripImageUrl = fetchedImage;
+      }
+    }
 
+    // Step 3: Save trip to Supabase database
     Map<String, dynamic>? savedTrip;
     try {
       savedTrip = await SupabaseService.saveTrip(
@@ -122,11 +182,10 @@ class _CreateTripScreenState extends State<CreateTripScreen> {
         destination: _destination ?? 'Unknown',
         startDate: _startDate?.toIso8601String(),
         endDate: _endDate?.toIso8601String(),
-        imageUrl: 'https://images.unsplash.com/photo-1517154421773-0529f29ea451?q=80&w=600&auto=format&fit=crop',
+        imageUrl: tripImageUrl,
         aiItinerary: aiResponse,
         travelerType: _selectedTraveler?.toLowerCase(),
         travelPace: _selectedPace?.toLowerCase(),
-        transportation: _transportation,
         accommodation: _accommodation,
         interests: _selectedInterests.toList(),
         specialRequirements: _specialReqController.text.isNotEmpty
@@ -136,9 +195,14 @@ class _CreateTripScreenState extends State<CreateTripScreen> {
     } catch (e) {
       if (mounted) setState(() => _isLoading = false);
       if (mounted) {
+        final errorMsg = e.toString().contains('DUPLICATE_TRIP_NAME') 
+          ? 'A trip with this name already exists.'
+          : 'Error saving trip: ${e.toString().replaceAll('PostgrestException(message: ', '')}';
+        
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Error saving trip: ${e.toString().replaceAll('PostgrestException(message: ', '')}'),
+            content: Text(errorMsg),
+            backgroundColor: Colors.redAccent,
             duration: const Duration(seconds: 5),
           ),
         );
@@ -205,13 +269,30 @@ class _CreateTripScreenState extends State<CreateTripScreen> {
                       _buildSectionCard(
                         number: '1',
                         title: 'Trip Details',
+                        isRequired: true,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             _buildLabel('Trip Name'),
                             TextField(
                               controller: _tripNameController,
+                              onChanged: (val) {
+                                if (_debounce?.isActive ?? false) _debounce!.cancel();
+                                _debounce = Timer(const Duration(milliseconds: 500), () async {
+                                  if (val.trim().isEmpty) {
+                                    if (mounted) setState(() => _tripNameError = null);
+                                    return;
+                                  }
+                                  final isDuplicate = await SupabaseService.isDuplicateTripName(val);
+                                  if (mounted) {
+                                    setState(() {
+                                      _tripNameError = isDuplicate ? 'A trip with this name already exists' : null;
+                                    });
+                                  }
+                                });
+                              },
                               decoration: InputDecoration(
+                                errorText: _tripNameError,
                                 hintText: 'e.g. Summer Vacation in Seoul',
                                 hintStyle: const TextStyle(color: Color(0xFF9EA7B8), fontSize: 13),
                                 contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -384,6 +465,7 @@ class _CreateTripScreenState extends State<CreateTripScreen> {
                       _buildSectionCard(
                         number: '2',
                         title: 'Preferences',
+                        isRequired: true,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -416,14 +498,7 @@ class _CreateTripScreenState extends State<CreateTripScreen> {
                             ),
                             const SizedBox(height: 20),
                             
-                            _buildLabel('Transportation Preference'),
-                            _buildDropdown(
-                              value: _transportation,
-                              icon: Icons.directions_transit_outlined,
-                              items: ['Public Transport', 'Car Rental', 'Private Transfer', 'Walking'],
-                              onChanged: (val) => setState(() => _transportation = val),
-                            ),
-                            const SizedBox(height: 16),
+                            const SizedBox(height: 20),
                             
                             _buildLabel('Accommodation Type'),
                             _buildDropdown(
@@ -444,7 +519,7 @@ class _CreateTripScreenState extends State<CreateTripScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            _buildLabel('Budget (RM)'),
+                            _buildLabel('Budget (RM)', isRequired: true),
                             TextField(
                               keyboardType: TextInputType.number,
                               onChanged: (val) {
@@ -509,6 +584,7 @@ class _CreateTripScreenState extends State<CreateTripScreen> {
                       _buildSectionCard(
                         number: '4',
                         title: 'Select attractions',
+                        isRequired: true,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -621,7 +697,7 @@ class _CreateTripScreenState extends State<CreateTripScreen> {
     );
   }
 
-  Widget _buildSectionCard({required String number, required String title, required Widget child}) {
+  Widget _buildSectionCard({required String number, required String title, required Widget child, bool isRequired = false}) {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(20),
@@ -659,6 +735,18 @@ class _CreateTripScreenState extends State<CreateTripScreen> {
                   color: Color(0xFF111111),
                 ),
               ),
+              if (isRequired)
+                const Padding(
+                  padding: EdgeInsets.only(left: 4),
+                  child: Text(
+                    '*',
+                    style: TextStyle(
+                      color: Colors.redAccent,
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
             ],
           ),
           const SizedBox(height: 20),
@@ -668,16 +756,33 @@ class _CreateTripScreenState extends State<CreateTripScreen> {
     );
   }
 
-  Widget _buildLabel(String text) {
+  Widget _buildLabel(String text, {bool isRequired = false}) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8.0),
-      child: Text(
-        text,
-        style: const TextStyle(
-          fontSize: 13,
-          fontWeight: FontWeight.w600,
-          color: Color(0xFF334155),
-        ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            text,
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: Color(0xFF334155),
+            ),
+          ),
+          if (isRequired)
+            const Padding(
+              padding: EdgeInsets.only(left: 4),
+              child: Text(
+                '*',
+                style: TextStyle(
+                  color: Colors.redAccent,
+                  fontSize: 15,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }

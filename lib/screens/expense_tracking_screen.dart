@@ -291,7 +291,7 @@ class _ExpenseTrackingScreenState extends State<ExpenseTrackingScreen> {
       onTap: () {
         Navigator.push(
           context,
-          MaterialPageRoute(builder: (context) => const ExpenseDetailsScreen()),
+          MaterialPageRoute(builder: (context) => ExpenseDetailsScreen(expense: expense)),
         );
       },
       child: Container(

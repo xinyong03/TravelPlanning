@@ -15,6 +15,7 @@ class AIService {
     required String travelStyle,
     required String travelers,
     required String duration,
+    String? accommodation,
     List<String>? selectedAttractions,
   }) async {
     String attractionsPrompt = '';
@@ -29,7 +30,9 @@ Dates: $startDate to $endDate
 Duration: $duration
 Budget Level: $budget
 Travelers: $travelers
-Travel Style: $travelStyle$attractionsPrompt
+Travel Style: $travelStyle
+Accommodation Preference: ${accommodation ?? 'Any'}
+$attractionsPrompt
 
 Please format the output STRICTLY as a JSON object. Do not include any markdown formatting like ```json.
 IMPORTANT: For `trip_details` (duration, budget, travelers, pace), you MUST use the EXACT strings provided above without adding any extra words or explanation.

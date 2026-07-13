@@ -1,11 +1,74 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../services/supabase_service.dart';
 import 'login_screen.dart';
 import 'past_trips_screen.dart';
 import 'settings_screen.dart';
+import 'edit_profile_screen.dart';
+import 'my_posts_screen.dart';
 
-class ProfileScreen extends StatelessWidget {
+class ProfileScreen extends StatefulWidget {
   const ProfileScreen({Key? key}) : super(key: key);
+
+  @override
+  State<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends State<ProfileScreen> {
+  int _tripsCount = 0;
+  int _countriesCount = 0;
+  int _citiesCount = 0;
+  int _daysTraveled = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadStats();
+  }
+
+  Future<void> _loadStats() async {
+    try {
+      final trips = await SupabaseService.getTrips();
+      Set<String> uniqueCountries = {};
+      Set<String> uniqueCities = {};
+      int totalDays = 0;
+
+      for (var trip in trips) {
+        final dest = trip['destination']?.toString() ?? '';
+        if (dest.isNotEmpty) {
+          final parts = dest.split(',');
+          if (parts.length > 1) {
+            uniqueCities.add(parts.first.trim().toLowerCase());
+            uniqueCountries.add(parts.last.trim().toLowerCase());
+          } else {
+            uniqueCountries.add(dest.trim().toLowerCase());
+          }
+        }
+
+        final startStr = trip['start_date'];
+        final endStr = trip['end_date'];
+        if (startStr != null && endStr != null) {
+          try {
+            final start = DateTime.parse(startStr.toString());
+            final end = DateTime.parse(endStr.toString());
+            final diff = end.difference(start).inDays + 1;
+            if (diff > 0) totalDays += diff;
+          } catch (_) {}
+        }
+      }
+
+      if (mounted) {
+        setState(() {
+          _tripsCount = trips.length;
+          _countriesCount = uniqueCountries.length;
+          _citiesCount = uniqueCities.length;
+          _daysTraveled = totalDays;
+        });
+      }
+    } catch (e) {
+      print('Error loading stats: $e');
+    }
+  }
 
   Future<void> _signOut(BuildContext context) async {
     await Supabase.instance.client.auth.signOut();
@@ -30,10 +93,6 @@ class ProfileScreen extends StatelessWidget {
         elevation: 0,
         actions: [
           IconButton(
-            icon: const Icon(Icons.notifications_none, color: Color(0xFF222222), size: 28),
-            onPressed: () {},
-          ),
-          IconButton(
             icon: const Icon(Icons.settings_outlined, color: Color(0xFF222222), size: 28),
             onPressed: () {
               Navigator.push(
@@ -55,7 +114,7 @@ class ProfileScreen extends StatelessWidget {
                 children: [
                   ClipOval(
                     child: Image.network(
-                      'https://images.unsplash.com/photo-1494790108377-be9c29b29330?q=80&w=200&auto=format&fit=crop',
+                      user?.userMetadata?['avatar_url'] ?? 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?q=80&w=200&auto=format&fit=crop',
                       width: 80,
                       height: 80,
                       fit: BoxFit.cover,
@@ -82,6 +141,18 @@ class ProfileScreen extends StatelessWidget {
                         ),
                       ],
                     ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.edit, color: Color(0xFF64748B), size: 20),
+                    onPressed: () async {
+                      final result = await Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (context) => const EditProfileScreen()),
+                      );
+                      if (result == true) {
+                        setState(() {}); // Refresh UI with new profile data
+                      }
+                    },
                   ),
                 ],
               ),
@@ -113,10 +184,10 @@ class ProfileScreen extends StatelessWidget {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                   children: [
-                    _buildStatCol(Icons.card_travel, const Color(0xFFEFF6FF), const Color(0xFF3B82F6), '12', 'Trips'),
-                    _buildStatCol(Icons.public, const Color(0xFFECFDF5), const Color(0xFF10B981), '5', 'Countries'),
-                    _buildStatCol(Icons.domain, const Color(0xFFF5F3FF), const Color(0xFF8B5CF6), '28', 'Cities'),
-                    _buildStatCol(Icons.pie_chart_outline, const Color(0xFFFFF7ED), const Color(0xFFF59E0B), '126', 'Days Traveled'),
+                    _buildStatCol(Icons.card_travel, const Color(0xFFEFF6FF), const Color(0xFF3B82F6), _tripsCount.toString(), 'Trips'),
+                    _buildStatCol(Icons.public, const Color(0xFFECFDF5), const Color(0xFF10B981), _countriesCount.toString(), 'Countries'),
+                    _buildStatCol(Icons.domain, const Color(0xFFF5F3FF), const Color(0xFF8B5CF6), _citiesCount.toString(), 'Cities'),
+                    _buildStatCol(Icons.pie_chart_outline, const Color(0xFFFFF7ED), const Color(0xFFF59E0B), _daysTraveled.toString(), 'Days Traveled'),
                   ],
                 ),
               ),
@@ -138,30 +209,26 @@ class ProfileScreen extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                 child: Column(
                   children: [
-                    _buildSettingItem(
-                      Icons.book_online, 
-                      'My Bookings', 
-                      Colors.blue.shade50, 
-                      Colors.blue
-                    ),
-                    const Divider(height: 1, color: Color(0xFFF0F0F0)),
+
                     _buildSettingItem(
                       Icons.photo_library_outlined, 
                       'My Posts', 
                       Colors.orange.shade50, 
-                      Colors.orange
+                      Colors.orange,
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => const MyPostsScreen(),
+                          ),
+                        );
+                      },
                     ),
                     const Divider(height: 1, color: Color(0xFFF0F0F0)),
-                    _buildSettingItem(
-                      Icons.favorite_border, 
-                      'My Favorites', 
-                      Colors.red.shade50, 
-                      Colors.red
-                    ),
-                    const Divider(height: 1, color: Color(0xFFF0F0F0)),
+
                     _buildSettingItem(
                       Icons.history, 
-                      'My Trips', 
+                      'Past Trips', 
                       Colors.teal.shade50, 
                       Colors.teal,
                       onTap: () {

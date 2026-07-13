@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'add_post_screen.dart';
+import 'post_details_screen.dart';
+import '../services/supabase_service.dart';
 
-// Mock Data Model
 class DestinationPost {
   final String imageUrl;
   final String title;
+  final String description;
   final String authorName;
   final String authorAvatarUrl;
   final int likes;
@@ -14,6 +17,7 @@ class DestinationPost {
   DestinationPost({
     required this.imageUrl,
     required this.title,
+    required this.description,
     required this.authorName,
     required this.authorAvatarUrl,
     required this.likes,
@@ -29,63 +33,63 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  // Generate some realistic mock data
-  final List<DestinationPost> _posts = [
-    DestinationPost(
-      imageUrl:
-          'https://images.unsplash.com/photo-1542051812871-7575058aa0eb?q=80&w=600&auto=format&fit=crop', // Kyoto
-      title: 'A peaceful morning in Kyoto, Japan 🌸',
-      authorName: 'Traveler Jane',
-      authorAvatarUrl: 'https://i.pravatar.cc/150?img=1',
-      likes: 342,
-      imageHeight: 120, // Short image
-    ),
-    DestinationPost(
-      imageUrl:
-          'https://images.unsplash.com/photo-1537996194471-e657df975ab4?q=80&w=600&auto=format&fit=crop', // Bali
-      title: 'Hidden beaches in Bali you must visit!',
-      authorName: 'Ocean Explorer',
-      authorAvatarUrl: 'https://i.pravatar.cc/150?img=3',
-      likes: 89,
-      imageHeight: 220, // Tall image
-    ),
-    DestinationPost(
-      imageUrl:
-          'https://images.unsplash.com/photo-1499856871958-5b9627545d1a?q=80&w=600&auto=format&fit=crop', // Paris
-      title: 'The perfect spot to see the Eiffel Tower',
-      authorName: 'Café Lover',
-      authorAvatarUrl: 'https://i.pravatar.cc/150?img=5',
-      likes: 1205,
-      imageHeight: 180,
-    ),
-    DestinationPost(
-      imageUrl:
-          'https://images.unsplash.com/photo-1513635269975-59663e0ac1ad?q=80&w=600&auto=format&fit=crop', // London
-      title: 'Rainy days in London have their own charm ☔️',
-      authorName: 'City Wanderer',
-      authorAvatarUrl: 'https://i.pravatar.cc/150?img=8',
-      likes: 56,
-      imageHeight: 150,
-    ),
-    DestinationPost(
-      imageUrl:
-          'https://images.unsplash.com/photo-1506973035872-a4ec16b8e8d9?q=80&w=600&auto=format&fit=crop', // Switzerland
-      title: 'Hiking the Swiss Alps is a dream come true.',
-      authorName: 'Mountain Goat',
-      authorAvatarUrl: 'https://i.pravatar.cc/150?img=11',
-      likes: 412,
-      imageHeight: 250, // Very tall image
-    ),
-    DestinationPost(
-      imageUrl:
-          'https://images.unsplash.com/photo-1523906834658-6e24ef2386f9?q=80&w=600&auto=format&fit=crop', // Venice
-      title: 'Lost in the beautiful canals of Venice.',
-      authorName: 'Pasta Queen',
-      authorAvatarUrl: 'https://i.pravatar.cc/150?img=16',
-      likes: 275,
-      imageHeight: 160,
-    ),
-  ];
+  List<DestinationPost> _posts = [];
+  bool _isLoading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPosts();
+  }
+
+  Future<void> _loadPosts() async {
+    try {
+      final data = await SupabaseService.getCommunityPosts();
+      
+      final currentUser = Supabase.instance.client.auth.currentUser;
+
+      final loadedPosts = data.map((postData) {
+        final profile = postData['profiles'] as Map<String, dynamic>? ?? {};
+        final photos = List<String>.from(postData['photo_urls'] ?? []);
+        
+        // Use a random image height for the masonry effect if we want, or alternate
+        final height = 150.0 + (postData.hashCode % 100);
+
+        String? authorName = profile['full_name'];
+        String? avatarUrl = profile['avatar_url'];
+
+        // If database profile join failed/is empty, but it's the current user's post, 
+        // fallback to their active session metadata!
+        if ((authorName == null || authorName.isEmpty) && postData['user_id'] == currentUser?.id) {
+          authorName = currentUser?.userMetadata?['full_name'];
+          avatarUrl = currentUser?.userMetadata?['avatar_url'];
+        }
+
+        return DestinationPost(
+          imageUrl: photos.isNotEmpty ? photos.first : 'https://picsum.photos/seed/travel/600/400',
+          title: postData['title'] ?? 'Untitled',
+          description: postData['description'] ?? '',
+          authorName: authorName ?? 'Traveler',
+          authorAvatarUrl: avatarUrl ?? 'https://i.pravatar.cc/150?img=1',
+          likes: 0, // Mock likes for now until likes table exists
+          imageHeight: height,
+        );
+      }).toList();
+
+      if (mounted) {
+        setState(() {
+          _posts = loadedPosts;
+          _isLoading = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -97,42 +101,97 @@ class _HomeScreenState extends State<HomeScreen> {
             // Custom Header
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              child: Stack(
+                alignment: Alignment.center,
                 children: [
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: IconButton(
+                      icon: const Icon(
+                        Icons.add_circle_outline,
+                        size: 28,
+                        color: Color(0xFF222222),
+                      ),
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (context) => const AddPostScreen()),
+                        ).then((_) => _loadPosts()); // Refresh when coming back
+                      },
+                    ),
+                  ),
                   Text(
                     'Discover',
                     style: Theme.of(
                       context,
                     ).textTheme.displayMedium?.copyWith(fontSize: 28),
                   ),
-                  IconButton(
-                    icon: const Icon(
-                      Icons.search,
-                      size: 28,
-                      color: Color(0xFF222222),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: IconButton(
+                      icon: const Icon(
+                        Icons.search,
+                        size: 28,
+                        color: Color(0xFF222222),
+                      ),
+                      onPressed: () {},
                     ),
-                    onPressed: () {},
                   ),
                 ],
               ),
             ),
 
-            // Waterfall Layout (Masonry Grid)
+            // Waterfall Layout (Masonry Grid) or Empty State
             Expanded(
-              child: MasonryGridView.count(
-                crossAxisCount: 2,
-                mainAxisSpacing: 12,
-                crossAxisSpacing: 12,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 8,
-                ),
-                itemCount: _posts.length,
-                itemBuilder: (context, index) {
-                  return DestinationCard(post: _posts[index]);
-                },
-              ),
+              child: _isLoading
+                  ? const Center(child: CircularProgressIndicator(color: Color(0xFF0F766E)))
+                  : _posts.isEmpty
+                      ? Center(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(Icons.explore_off_outlined, size: 64, color: Colors.grey[400]),
+                              const SizedBox(height: 16),
+                              Text(
+                                'No posts yet',
+                                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.grey[800]),
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                'Be the first to share your travel experience!',
+                                style: TextStyle(fontSize: 14, color: Colors.grey[600]),
+                              ),
+                              const SizedBox(height: 24),
+                              ElevatedButton.icon(
+                                onPressed: () {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(builder: (context) => const AddPostScreen()),
+                                  ).then((_) => _loadPosts());
+                                },
+                                icon: const Icon(Icons.add, color: Colors.white),
+                                label: const Text('Add Post', style: TextStyle(color: Colors.white)),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: const Color(0xFF0F766E),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                      : MasonryGridView.count(
+                          crossAxisCount: 2,
+                          mainAxisSpacing: 12,
+                          crossAxisSpacing: 12,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                          itemCount: _posts.length,
+                          itemBuilder: (context, index) {
+                            return DestinationCard(post: _posts[index]);
+                          },
+                        ),
             ),
           ],
         ),
@@ -148,10 +207,17 @@ class DestinationCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
+    return GestureDetector(
+      onTap: () {
+        Navigator.push(
+          context,
+          MaterialPageRoute(builder: (context) => PostDetailsScreen(post: post)),
+        );
+      },
+      child: Container(
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(12),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.04),
@@ -245,6 +311,7 @@ class DestinationCard extends StatelessWidget {
             ),
           ),
         ],
+      ),
       ),
     );
   }

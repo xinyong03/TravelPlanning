@@ -1,13 +1,126 @@
 import 'package:flutter/material.dart';
+import 'dart:convert';
+import '../services/supabase_service.dart';
 
-class BudgetComparisonScreen extends StatelessWidget {
-  const BudgetComparisonScreen({super.key});
+class BudgetComparisonScreen extends StatefulWidget {
+  final String tripId;
 
+  const BudgetComparisonScreen({super.key, required this.tripId});
+
+  @override
+  State<BudgetComparisonScreen> createState() => _BudgetComparisonScreenState();
+}
+
+class _BudgetComparisonScreenState extends State<BudgetComparisonScreen> {
   final Color darkText = const Color(0xFF1E293B);
   final Color greyText = const Color(0xFF64748B);
   final Color greenAccent = const Color(0xFF10B981);
   final Color lightGreen = const Color(0xFFD1FAE5);
   final Color borderLight = const Color(0xFFF1F5F9);
+  final Color redAccent = const Color(0xFFEF4444);
+  final Color blueAccent = const Color(0xFF2563EB);
+
+  bool _isLoading = true;
+
+  double _estimatedTotal = 0;
+  double _actualTotal = 0;
+
+  Map<String, double> _estimatedCategories = {};
+  Map<String, double> _actualCategories = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _loadData();
+  }
+
+  Future<void> _loadData() async {
+    setState(() => _isLoading = true);
+
+    try {
+      // 1. Fetch trip and parse estimated budget
+      final trips = await SupabaseService.getTrips();
+      final trip = trips.firstWhere((t) => t['id'] == widget.tripId, orElse: () => {});
+      
+      if (trip.isNotEmpty) {
+        final aiItineraryStr = trip['ai_itinerary'];
+        if (aiItineraryStr != null && aiItineraryStr.toString().trim().isNotEmpty) {
+          String cleanJson = aiItineraryStr.toString().trim();
+          if (cleanJson.startsWith('```')) {
+            cleanJson = cleanJson.replaceAll(RegExp(r'^```(json)?\n?', multiLine: true), '');
+            cleanJson = cleanJson.replaceAll(RegExp(r'\n?```$'), '');
+          }
+
+          try {
+            dynamic data = jsonDecode(cleanJson);
+            if (data is List && data.isNotEmpty && data.first is Map) {
+              data = data.first;
+            }
+
+            final tripDetails = data['trip_details'] as Map<String, dynamic>?;
+            final budgetBreakdown = (tripDetails != null && tripDetails.containsKey('budget_breakdown'))
+                ? tripDetails['budget_breakdown']
+                : data['budget_breakdown'];
+
+            if (budgetBreakdown != null) {
+              String totalStr = budgetBreakdown['total_budget']?.toString() ?? '0';
+              _estimatedTotal = _parseCurrencyAmount(totalStr);
+
+              final categoriesObj = budgetBreakdown['categories'];
+              if (categoriesObj is Map<String, dynamic>) {
+                categoriesObj.forEach((key, value) {
+                  if (value is Map<String, dynamic>) {
+                    _estimatedCategories[key] = _parseCurrencyAmount(value['amount']?.toString() ?? '0');
+                  }
+                });
+              }
+            }
+          } catch (e) {
+            print('Error parsing budget JSON in comparison: $e');
+          }
+        }
+      }
+
+      // 2. Fetch expenses and calculate actuals
+      final expenses = await SupabaseService.getExpenses(widget.tripId);
+      for (final exp in expenses) {
+        final amt = double.tryParse(exp['amount']?.toString() ?? '0') ?? 0;
+        _actualTotal += amt;
+        
+        final cat = exp['category']?.toString() ?? 'Others';
+        _actualCategories[cat] = (_actualCategories[cat] ?? 0) + amt;
+      }
+
+    } catch (e) {
+      print('Error loading comparison data: $e');
+    }
+
+    if (mounted) {
+      setState(() => _isLoading = false);
+    }
+  }
+
+  double _parseCurrencyAmount(String amountStr) {
+    final cleanStr = amountStr.replaceAll(RegExp(r'[^0-9.]'), '');
+    return double.tryParse(cleanStr) ?? 0;
+  }
+
+  Map<String, dynamic> _getCategoryStyle(String name) {
+    name = name.toLowerCase();
+    if (name.contains('accommodation') || name.contains('hotel')) {
+      return {'icon': Icons.hotel_outlined, 'iconColor': const Color(0xFF3B82F6), 'iconBg': const Color(0xFFF1F5F9)};
+    } else if (name.contains('food') || name.contains('dining')) {
+      return {'icon': Icons.restaurant_outlined, 'iconColor': const Color(0xFFF59E0B), 'iconBg': const Color(0xFFFFF7ED)};
+    } else if (name.contains('transport')) {
+      return {'icon': Icons.directions_bus_outlined, 'iconColor': const Color(0xFF8B5CF6), 'iconBg': const Color(0xFFEFF6FF)};
+    } else if (name.contains('attraction') || name.contains('activity')) {
+      return {'icon': Icons.local_activity_outlined, 'iconColor': const Color(0xFFEC4899), 'iconBg': const Color(0xFFFAF5FF)};
+    } else if (name.contains('shopping')) {
+      return {'icon': Icons.shopping_bag_outlined, 'iconColor': greenAccent, 'iconBg': const Color(0xFFECFDF5)};
+    } else {
+      return {'icon': Icons.more_horiz, 'iconColor': const Color(0xFF64748B), 'iconBg': const Color(0xFFF8FAFC)};
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -30,24 +143,32 @@ class BudgetComparisonScreen extends StatelessWidget {
           ),
         ),
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _buildTotalComparisonCard(),
-            const SizedBox(height: 20),
-            _buildCategoryComparisonCard(),
-            const SizedBox(height: 20),
-            _buildStatusBanner(),
-            const SizedBox(height: 40),
-          ],
-        ),
-      ),
+      body: _isLoading 
+        ? Center(child: CircularProgressIndicator(color: greenAccent))
+        : SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 16.0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _buildTotalComparisonCard(),
+                const SizedBox(height: 20),
+                _buildCategoryComparisonCard(),
+                const SizedBox(height: 20),
+                _buildStatusBanner(),
+                const SizedBox(height: 40),
+              ],
+            ),
+          ),
     );
   }
 
   Widget _buildTotalComparisonCard() {
+    double percentageUsed = _estimatedTotal > 0 ? _actualTotal / _estimatedTotal : 0;
+    if (percentageUsed > 1.0) percentageUsed = 1.0;
+    final int percentInt = (percentageUsed * 100).toInt();
+    
+    double remaining = _estimatedTotal - _actualTotal;
+    
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -82,7 +203,7 @@ class BudgetComparisonScreen extends StatelessWidget {
                 children: [
                   Text('Estimated Budget', style: TextStyle(fontSize: 11, color: greyText)),
                   const SizedBox(height: 4),
-                  Text('RM 4,280', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: darkText)),
+                  Text('RM ${_estimatedTotal.toStringAsFixed(0)}', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: darkText)),
                 ],
               ),
               Stack(
@@ -92,16 +213,16 @@ class BudgetComparisonScreen extends StatelessWidget {
                     width: 70,
                     height: 70,
                     child: CircularProgressIndicator(
-                      value: 0.62,
+                      value: percentageUsed,
                       strokeWidth: 6,
                       backgroundColor: borderLight,
-                      valueColor: AlwaysStoppedAnimation<Color>(greenAccent),
+                      valueColor: AlwaysStoppedAnimation<Color>(percentageUsed > 0.9 ? redAccent : greenAccent),
                     ),
                   ),
                   Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Text('62%', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: darkText)),
+                      Text('${percentInt}%', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: darkText)),
                       Text('used', style: TextStyle(fontSize: 10, color: greyText)),
                     ],
                   ),
@@ -112,7 +233,7 @@ class BudgetComparisonScreen extends StatelessWidget {
                 children: [
                   Text('Actual Spent', style: TextStyle(fontSize: 11, color: greyText)),
                   const SizedBox(height: 4),
-                  Text('RM 2,650', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: darkText)),
+                  Text('RM ${_actualTotal.toStringAsFixed(0)}', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: darkText)),
                 ],
               ),
             ],
@@ -121,9 +242,9 @@ class BudgetComparisonScreen extends StatelessWidget {
           Center(
             child: Column(
               children: [
-                Text('Remaining', style: TextStyle(fontSize: 12, color: greyText)),
+                Text(remaining >= 0 ? 'Remaining' : 'Overspent', style: TextStyle(fontSize: 12, color: greyText)),
                 const SizedBox(height: 4),
-                Text('RM 1,630', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: const Color(0xFF2563EB))),
+                Text('RM ${remaining.abs().toStringAsFixed(0)}', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: remaining >= 0 ? blueAccent : redAccent)),
               ],
             ),
           ),
@@ -133,6 +254,16 @@ class BudgetComparisonScreen extends StatelessWidget {
   }
 
   Widget _buildCategoryComparisonCard() {
+    // Combine all unique categories from both estimated and actual
+    final Set<String> allCategories = {..._estimatedCategories.keys, ..._actualCategories.keys};
+    
+    // Sort to have standard ones first, pushing 'Others' to the bottom
+    final sortedCats = allCategories.toList()..sort((a, b) {
+      if (a.toLowerCase() == 'others') return 1;
+      if (b.toLowerCase() == 'others') return -1;
+      return a.compareTo(b);
+    });
+
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -174,83 +305,46 @@ class BudgetComparisonScreen extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 24),
-          _buildCategoryRow(
-            icon: Icons.hotel_outlined,
-            iconBg: const Color(0xFFF1F5F9),
-            iconColor: const Color(0xFF3B82F6),
-            title: 'Accommodation',
-            estText: 'RM 1,680',
-            actText: 'RM 1,450',
-            diffText: '-RM 230',
-            diffColor: greenAccent,
-            estPercent: 1.0,
-            actPercent: 0.86,
-          ),
-          const SizedBox(height: 20),
-          _buildCategoryRow(
-            icon: Icons.restaurant_outlined,
-            iconBg: const Color(0xFFFFF7ED),
-            iconColor: const Color(0xFFF59E0B),
-            title: 'Food & Dining',
-            estText: 'RM 1,120',
-            actText: 'RM 895',
-            diffText: '-RM 225',
-            diffColor: greenAccent,
-            estPercent: 0.7,
-            actPercent: 0.55,
-          ),
-          const SizedBox(height: 20),
-          _buildCategoryRow(
-            icon: Icons.directions_transit_outlined,
-            iconBg: const Color(0xFFEFF6FF),
-            iconColor: const Color(0xFF2563EB),
-            title: 'Transport',
-            estText: 'RM 780',
-            actText: 'RM 650',
-            diffText: '-RM 130',
-            diffColor: greenAccent,
-            estPercent: 0.5,
-            actPercent: 0.4,
-          ),
-          const SizedBox(height: 20),
-          _buildCategoryRow(
-            icon: Icons.confirmation_num_outlined,
-            iconBg: const Color(0xFFFAF5FF),
-            iconColor: const Color(0xFF9333EA),
-            title: 'Attractions & Activities',
-            estText: 'RM 420',
-            actText: 'RM 380',
-            diffText: '-RM 40',
-            diffColor: greenAccent,
-            estPercent: 0.35,
-            actPercent: 0.3,
-          ),
-          const SizedBox(height: 20),
-          _buildCategoryRow(
-            icon: Icons.shopping_bag_outlined,
-            iconBg: const Color(0xFFFEF2F2),
-            iconColor: const Color(0xFFEF4444),
-            title: 'Shopping',
-            estText: 'RM 200',
-            actText: 'RM 150',
-            diffText: '-RM 50',
-            diffColor: greenAccent,
-            estPercent: 0.25,
-            actPercent: 0.18,
-          ),
-          const SizedBox(height: 20),
-          _buildCategoryRow(
-            icon: Icons.more_horiz,
-            iconBg: const Color(0xFFF1F5F9),
-            iconColor: const Color(0xFF64748B),
-            title: 'Others',
-            estText: 'RM 80',
-            actText: 'RM 125',
-            diffText: '+RM 45',
-            diffColor: const Color(0xFFEF4444), // Red for over budget
-            estPercent: 0.15,
-            actPercent: 0.25,
-          ),
+          
+          if (sortedCats.isEmpty)
+             const Padding(
+               padding: EdgeInsets.all(20),
+               child: Text('No category data available.', style: TextStyle(color: Colors.grey)),
+             ),
+
+          ...sortedCats.map((cat) {
+            final est = _estimatedCategories[cat] ?? 0;
+            final act = _actualCategories[cat] ?? 0;
+            
+            final style = _getCategoryStyle(cat);
+            
+            double diff = est - act;
+            String diffText = diff >= 0 ? '-RM ${diff.abs().toStringAsFixed(0)}' : '+RM ${diff.abs().toStringAsFixed(0)}';
+            Color diffColor = diff >= 0 ? greenAccent : redAccent;
+            
+            // To render progress bars relative to the highest value between est and act
+            double maxVal = est > act ? est : act;
+            if (maxVal == 0) maxVal = 1; // avoid division by zero
+            
+            double estPercent = est / maxVal;
+            double actPercent = act / maxVal;
+
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 20),
+              child: _buildCategoryRow(
+                icon: style['icon'],
+                iconBg: style['iconBg'],
+                iconColor: style['iconColor'],
+                title: cat,
+                estText: 'RM ${est.toStringAsFixed(0)}',
+                actText: 'RM ${act.toStringAsFixed(0)}',
+                diffText: diffText,
+                diffColor: diffColor,
+                estPercent: estPercent,
+                actPercent: actPercent,
+              ),
+            );
+          }).toList(),
         ],
       ),
     );
@@ -375,22 +469,24 @@ class BudgetComparisonScreen extends StatelessWidget {
   }
 
   Widget _buildStatusBanner() {
+    bool isOverBudget = _actualTotal > _estimatedTotal;
+    
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 16),
       decoration: BoxDecoration(
-        color: lightGreen.withOpacity(0.5),
+        color: isOverBudget ? redAccent.withOpacity(0.1) : lightGreen.withOpacity(0.5),
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: lightGreen),
+        border: Border.all(color: isOverBudget ? redAccent.withOpacity(0.3) : lightGreen),
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(Icons.check_circle_outline, color: greenAccent, size: 18),
+          Icon(isOverBudget ? Icons.warning_amber_rounded : Icons.check_circle_outline, color: isOverBudget ? redAccent : greenAccent, size: 18),
           const SizedBox(width: 8),
           Text(
-            'Great! You are within your budget.',
+            isOverBudget ? 'Warning! You are over budget.' : 'Great! You are within your budget.',
             style: TextStyle(
-              color: greenAccent,
+              color: isOverBudget ? redAccent : greenAccent,
               fontSize: 13,
               fontWeight: FontWeight.bold,
             ),

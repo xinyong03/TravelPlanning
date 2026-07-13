@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import '../services/supabase_service.dart';
+import '../services/places_service.dart';
+import 'itinerary_screen.dart';
 
 class PastTripsScreen extends StatefulWidget {
   const PastTripsScreen({super.key});
@@ -7,55 +10,76 @@ class PastTripsScreen extends StatefulWidget {
   State<PastTripsScreen> createState() => _PastTripsScreenState();
 }
 
-class _PastTripsScreenState extends State<PastTripsScreen> with SingleTickerProviderStateMixin {
-  late TabController _tabController;
-
+class _PastTripsScreenState extends State<PastTripsScreen> {
   final Color darkText = const Color(0xFF1E293B);
   final Color greyText = const Color(0xFF64748B);
-  final Color greenAccent = const Color(0xFF10B981);
   final Color borderLight = const Color(0xFFF1F5F9);
 
-  final List<Map<String, dynamic>> _trips = [
-    {
-      'destination': 'Seoul, South Korea',
-      'dates': '20 Jun – 24 Jun 2025',
-      'duration': '5 Days 4 Nights',
-      'status': 'Upcoming',
-      'imageUrl': 'https://images.unsplash.com/photo-1517154421773-0529f29ea451?q=80&w=600&auto=format&fit=crop',
-    },
-    {
-      'destination': 'Tokyo, Japan',
-      'dates': '10 Apr – 15 Apr 2025',
-      'duration': '6 Days 5 Nights',
-      'status': 'Completed',
-      'imageUrl': 'https://images.unsplash.com/photo-1503899036084-c55cdd92da26?q=80&w=600&auto=format&fit=crop',
-    },
-    {
-      'destination': 'Bangkok, Thailand',
-      'dates': '5 Jan – 9 Jan 2025',
-      'duration': '5 Days 4 Nights',
-      'status': 'Completed',
-      'imageUrl': 'https://images.unsplash.com/photo-1504214208698-ea1916a2195a?q=80&w=600&auto=format&fit=crop',
-    },
-    {
-      'destination': 'Bali, Indonesia',
-      'dates': '12 Oct – 16 Oct 2024',
-      'duration': '5 Days 4 Nights',
-      'status': 'Completed',
-      'imageUrl': 'https://images.unsplash.com/photo-1537996194471-e657df975ab4?q=80&w=600&auto=format&fit=crop',
-    },
-  ];
+  List<Map<String, dynamic>> _pastTrips = [];
+  bool _isLoading = true;
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
+    _loadPastTrips();
   }
 
-  @override
-  void dispose() {
-    _tabController.dispose();
-    super.dispose();
+  Future<void> _loadPastTrips() async {
+    try {
+      final trips = await SupabaseService.getTrips();
+      final now = DateTime.now();
+      
+      final pastTrips = trips.where((trip) {
+        if (trip['end_date'] != null) {
+          try {
+            final endDate = DateTime.parse(trip['end_date'].toString());
+            // It's a past trip if the end date is strictly before today
+            return endDate.isBefore(DateTime(now.year, now.month, now.day));
+          } catch (_) {
+            return false;
+          }
+        }
+        return false; // Cannot determine if it's past without a date
+      }).toList();
+
+      // Auto-migrate old unsplash placeholders to real Google Places photos
+      bool needsSetState = false;
+      for (var i = 0; i < pastTrips.length; i++) {
+        final trip = pastTrips[i];
+        if (trip['image_url'] != null && trip['image_url'].toString().contains('unsplash.com/photo-1517154421773')) {
+          final dest = trip['destination'];
+          if (dest != null && dest.toString().isNotEmpty) {
+            final newUrl = await PlacesService.fetchPlacePhotoUrl(dest.toString());
+            if (newUrl != null) {
+              await SupabaseService.updateTripImage(trip['id'], newUrl);
+              pastTrips[i]['image_url'] = newUrl;
+              needsSetState = true;
+            }
+          }
+        }
+      }
+
+      if (mounted) {
+        setState(() {
+          _pastTrips = pastTrips;
+          _isLoading = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error loading past trips: $e')),
+        );
+      }
+    }
+  }
+
+  String _monthName(int month) {
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return months[month - 1];
   }
 
   @override
@@ -71,65 +95,57 @@ class _PastTripsScreenState extends State<PastTripsScreen> with SingleTickerProv
           onPressed: () => Navigator.pop(context),
         ),
         title: Text(
-          'Trips',
+          'Past Trips',
           style: TextStyle(
             color: darkText,
             fontWeight: FontWeight.bold,
             fontSize: 18,
           ),
         ),
-        bottom: TabBar(
-          controller: _tabController,
-          labelColor: greenAccent,
-          unselectedLabelColor: greyText,
-          indicatorColor: greenAccent,
-          labelStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-          unselectedLabelStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
-          tabs: const [
-            Tab(text: 'Upcoming'),
-            Tab(text: 'Completed'),
-            Tab(text: 'Cancelled'),
-          ],
-        ),
       ),
-      body: TabBarView(
-        controller: _tabController,
-        children: [
-          _buildTripsList('Upcoming'), // Just showing all in upcoming to match your screenshot
-          _buildTripsList('Completed'),
-          _buildTripsList('Cancelled'),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTripsList(String filterStatus) {
-    // Note: To match the exact screenshot where "Upcoming" tab shows a mix, 
-    // we'll just display all for now if filterStatus is Upcoming, 
-    // otherwise we filter. You can change this logic as needed.
-    final displayedTrips = filterStatus == 'Upcoming' 
-        ? _trips 
-        : _trips.where((t) => t['status'] == filterStatus).toList();
-
-    if (displayedTrips.isEmpty) {
-      return Center(
-        child: Text('No $filterStatus trips.', style: TextStyle(color: greyText)),
-      );
-    }
-
-    return ListView.builder(
-      padding: const EdgeInsets.all(20),
-      itemCount: displayedTrips.length,
-      itemBuilder: (context, index) {
-        final trip = displayedTrips[index];
-        return _buildTripCard(trip);
-      },
+      body: _isLoading
+          ? const Center(child: CircularProgressIndicator(color: Color(0xFF0F766E)))
+          : _pastTrips.isEmpty
+              ? Center(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.history, size: 64, color: Colors.grey[400]),
+                      const SizedBox(height: 16),
+                      Text('No past trips yet.', style: TextStyle(color: greyText, fontSize: 16)),
+                    ],
+                  ),
+                )
+              : ListView.builder(
+                  padding: const EdgeInsets.all(20),
+                  itemCount: _pastTrips.length,
+                  itemBuilder: (context, index) {
+                    final trip = _pastTrips[index];
+                    return _buildTripCard(trip);
+                  },
+                ),
     );
   }
 
   Widget _buildTripCard(Map<String, dynamic> trip) {
-    final bool isUpcoming = trip['status'] == 'Upcoming';
+    final title = trip['title'] ?? trip['destination'] ?? 'Trip';
+    final location = trip['destination'] ?? '';
+    final imageUrl = trip['image_url'] ?? trip['image'] ??
+        'https://images.unsplash.com/photo-1517154421773-0529f29ea451?q=80&w=600&auto=format&fit=crop';
     
+    String dates = 'Dates not added';
+    if (trip['start_date'] != null && trip['end_date'] != null) {
+      try {
+        final start = DateTime.parse(trip['start_date'].toString());
+        final end = DateTime.parse(trip['end_date'].toString());
+        dates = '${start.day} ${_monthName(start.month)} – ${end.day} ${_monthName(end.month)} ${end.year}';
+      } catch (_) {
+        dates = trip['dates'] ?? 'Dates not added';
+      }
+    } else if (trip['dates'] != null) {
+      dates = trip['dates'];
+    }
+
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
       decoration: BoxDecoration(
@@ -148,7 +164,21 @@ class _PastTripsScreenState extends State<PastTripsScreen> with SingleTickerProv
         color: Colors.transparent,
         child: InkWell(
           borderRadius: BorderRadius.circular(16),
-          onTap: () {},
+          onTap: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) => ItineraryScreen(
+                  title: title,
+                  location: location,
+                  dates: dates,
+                  imageUrl: imageUrl,
+                  aiGeneratedItinerary: trip['ai_itinerary'] ?? '',
+                  tripId: trip['id'].toString(),
+                ),
+              ),
+            );
+          },
           child: Padding(
             padding: const EdgeInsets.all(12),
             child: Row(
@@ -156,7 +186,7 @@ class _PastTripsScreenState extends State<PastTripsScreen> with SingleTickerProv
                 ClipRRect(
                   borderRadius: BorderRadius.circular(12),
                   child: Image.network(
-                    trip['imageUrl'],
+                    imageUrl,
                     width: 100,
                     height: 100,
                     fit: BoxFit.cover,
@@ -168,24 +198,32 @@ class _PastTripsScreenState extends State<PastTripsScreen> with SingleTickerProv
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        trip['destination'],
+                        title,
                         style: TextStyle(
-                          fontSize: 14,
+                          fontSize: 16,
                           fontWeight: FontWeight.bold,
                           color: darkText,
                         ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
+                      if (location.isNotEmpty && location != title)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 2.0),
+                          child: Text(
+                            location,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w500,
+                              color: greyText,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
                       const SizedBox(height: 8),
                       Text(
-                        trip['dates'],
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: greyText,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        trip['duration'],
+                        dates,
                         style: TextStyle(
                           fontSize: 12,
                           color: greyText,
@@ -195,15 +233,15 @@ class _PastTripsScreenState extends State<PastTripsScreen> with SingleTickerProv
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFECFDF5),
+                          color: const Color(0xFFF1F5F9),
                           borderRadius: BorderRadius.circular(12),
                         ),
-                        child: Text(
-                          trip['status'],
+                        child: const Text(
+                          'Completed',
                           style: TextStyle(
                             fontSize: 10,
                             fontWeight: FontWeight.bold,
-                            color: isUpcoming ? greenAccent : const Color(0xFF475569),
+                            color: Color(0xFF475569),
                           ),
                         ),
                       ),

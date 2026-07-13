@@ -1,47 +1,127 @@
 import 'package:flutter/material.dart';
+import '../services/supabase_service.dart';
 
 class EditExpenseScreen extends StatefulWidget {
-  const EditExpenseScreen({super.key});
+  final Map<String, dynamic> expense;
+
+  const EditExpenseScreen({super.key, required this.expense});
 
   @override
   State<EditExpenseScreen> createState() => _EditExpenseScreenState();
 }
 
 class _EditExpenseScreenState extends State<EditExpenseScreen> {
+  final Color greenAccent = const Color(0xFF10B981);
   final Color darkText = const Color(0xFF1E293B);
   final Color greyText = const Color(0xFF64748B);
-  final Color greenAccent = const Color(0xFF10B981);
   final Color borderLight = const Color(0xFFE2E8F0);
 
-  final TextEditingController _expenseNameController = TextEditingController(text: 'Lunch at Myeongdong');
-  final TextEditingController _amountController = TextEditingController(text: '45.00');
-  final TextEditingController _dateTimeController = TextEditingController(text: '20 Jun 2025, 01:15 PM');
-  final TextEditingController _notesController = TextEditingController(text: 'Korean street food lunch');
+  final _expenseNameController = TextEditingController();
+  final _amountController = TextEditingController();
+  final _notesController = TextEditingController();
+  DateTime _selectedDate = DateTime.now();
 
-  String _category = 'Food & Dining';
+  String _selectedCategory = 'Food & Dining';
   String _paymentMethod = 'Cash';
-  String _trip = 'Seoul Trip';
-  String _day = 'Day 1 (20 Jun 2025)';
+  bool _isLoading = false;
 
   @override
-  void dispose() {
+  void initState() {
+    super.initState();
+    _expenseNameController.text = widget.expense['title'] ?? '';
+    _amountController.text = widget.expense['amount']?.toString() ?? '';
+    _notesController.text = widget.expense['notes'] ?? '';
+    
+    if (widget.expense['category'] != null) {
+      _selectedCategory = widget.expense['category'];
+    }
+    if (widget.expense['payment_method'] != null) {
+      _paymentMethod = widget.expense['payment_method'];
+    }
+    if (widget.expense['expense_date'] != null) {
+      try {
+        _selectedDate = DateTime.parse(widget.expense['expense_date'].toString()).toLocal();
+      } catch (_) {}
+    }
+  }
+
+  @override  void dispose() {
     _expenseNameController.dispose();
     _amountController.dispose();
-    _dateTimeController.dispose();
     _notesController.dispose();
     super.dispose();
+  }
+
+  Future<void> _pickDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _selectedDate,
+      firstDate: DateTime(2020),
+      lastDate: DateTime.now().add(const Duration(days: 365)),
+      builder: (context, child) => Theme(
+        data: Theme.of(context).copyWith(
+          colorScheme: ColorScheme.light(primary: greenAccent),
+        ),
+        child: child!,
+      ),
+    );
+    if (picked != null) setState(() => _selectedDate = picked);
+  }
+
+  Future<void> _updateExpense() async {
+    if (_expenseNameController.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please enter an expense name.')),
+      );
+      return;
+    }
+
+    final amountText = _amountController.text.trim();
+    final amount = double.tryParse(amountText);
+    if (amount == null || amount <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please enter a valid amount.')),
+      );
+      return;
+    }
+
+    setState(() => _isLoading = true);
+
+    final success = await SupabaseService.updateExpense(expenseId: widget.expense['id'].toString(),
+      title: _expenseNameController.text.trim(),
+      category: _selectedCategory,
+      amount: amount,
+      paymentMethod: _paymentMethod,
+      expenseDate: _selectedDate,
+      notes: _notesController.text.isNotEmpty ? _notesController.text.trim() : null,
+    );
+
+    if (mounted) setState(() => _isLoading = false);
+
+    if (mounted) {
+      if (success) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Expense updated!')),
+        );
+        Navigator.pop(context, true); // Return true to signal a refresh
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Failed to update expense. Please try again.')),
+        );
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFFAFAFA),
+      backgroundColor: Colors.white,
       appBar: AppBar(
-        backgroundColor: const Color(0xFFFAFAFA),
+        backgroundColor: Colors.white,
         elevation: 0,
         centerTitle: true,
         leading: IconButton(
-          icon: Icon(Icons.arrow_back, color: darkText),
+          icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
           onPressed: () => Navigator.pop(context),
         ),
         title: Text(
@@ -52,204 +132,136 @@ class _EditExpenseScreenState extends State<EditExpenseScreen> {
             fontSize: 18,
           ),
         ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.delete_outline, color: Color(0xFFEF4444)),
-            onPressed: () {},
-          ),
-        ],
       ),
-      body: Stack(
+      body: Column(
         children: [
-          SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 100),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _buildLabel('Category'),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    border: Border.all(color: borderLight),
-                    borderRadius: BorderRadius.circular(8),
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(20.0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildLabel('Category'),
+                  _buildDropdown(
+                    value: _selectedCategory,
+                    items: ['Food & Dining', 'Accommodation', 'Transport', 'Attractions', 'Shopping', 'Others'],
+                    iconBuilder: (item) => _getCategoryStyle(item)['icon'],
+                    colorBuilder: (item) => _getCategoryStyle(item)['iconColor'],
+                    onChanged: (val) => setState(() => _selectedCategory = val!),
                   ),
-                  child: DropdownButtonHideUnderline(
-                    child: DropdownButton<String>(
-                      value: _category,
-                      isExpanded: true,
-                      icon: Icon(Icons.keyboard_arrow_down, color: greyText),
-                      items: [_category].map((String value) {
-                        return DropdownMenuItem<String>(
-                          value: value,
-                          child: Row(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.all(4),
-                                decoration: BoxDecoration(color: const Color(0xFFFFF7ED), borderRadius: BorderRadius.circular(4)),
-                                child: const Icon(Icons.restaurant_outlined, size: 16, color: Color(0xFFF59E0B)),
-                              ),
-                              const SizedBox(width: 8),
-                              Text(value, style: TextStyle(fontSize: 14, color: darkText)),
-                            ],
+                  const SizedBox(height: 20),
+
+                  _buildLabel('Expense Name'),
+                  _buildTextField(
+                    controller: _expenseNameController,
+                    hint: 'Lunch at Myeongdong',
+                  ),
+                  const SizedBox(height: 20),
+
+                  _buildLabel('Amount (RM)'),
+                  _buildTextField(
+                    controller: _amountController,
+                    hint: '45.00',
+                    keyboardType: TextInputType.number,
+                  ),
+                  const SizedBox(height: 20),
+
+                  _buildLabel('Date'),
+                  GestureDetector(
+                    onTap: _pickDate,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: borderLight),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(Icons.calendar_today_outlined, color: greenAccent, size: 20),
+                          const SizedBox(width: 12),
+                          Text(
+                            '${_selectedDate.day} ${_monthName(_selectedDate.month)} ${_selectedDate.year}',
+                            style: TextStyle(fontSize: 14, color: darkText, fontWeight: FontWeight.w500),
                           ),
-                        );
-                      }).toList(),
-                      onChanged: (_) {},
+                        ],
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 16),
-                
-                _buildLabel('Expense Name'),
-                _buildTextField(_expenseNameController),
-                const SizedBox(height: 16),
-                
-                Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _buildLabel('Amount (RM)'),
-                          _buildTextField(_amountController),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      flex: 2,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _buildLabel('Date & Time'),
-                          _buildTextField(_dateTimeController, prefixIcon: Icons.calendar_today, prefixColor: greenAccent),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
+                  const SizedBox(height: 20),
 
-                _buildLabel('Payment Method'),
-                _buildDropdown(_paymentMethod, Icons.credit_card_outlined),
-                const SizedBox(height: 16),
-                
-                Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _buildLabel('Trip'),
-                          _buildDropdown(_trip, null),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _buildLabel('Day'),
-                          _buildDropdown(_day, null),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
+                  _buildLabel('Payment Method'),
+                  _buildDropdown(
+                    value: _paymentMethod,
+                    icon: Icons.credit_card_outlined,
+                    iconColor: greyText,
+                    items: ['Cash', 'Credit Card', 'Debit Card', 'E-Wallet'],
+                    onChanged: (val) => setState(() => _paymentMethod = val!),
+                  ),
+                  const SizedBox(height: 20),
 
-                _buildLabel('Notes (Optional)'),
-                _buildTextField(_notesController, maxLines: 3),
-                const SizedBox(height: 16),
+                  _buildLabel('Notes (Optional)'),
+                  _buildTextField(
+                    controller: _notesController,
+                    hint: 'Korean street food lunch',
+                    maxLines: 3,
+                  ),
+                  const SizedBox(height: 40),
+                ],
+              ),
+            ),
+          ),
 
-                _buildLabel('Receipt (Optional)'),
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    border: Border.all(color: borderLight),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Row(
-                    children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(8),
-                        child: Image.network(
-                          'https://images.unsplash.com/photo-1580651315530-69c8e0026377?q=80&w=200&auto=format&fit=crop',
-                          width: 60,
-                          height: 60,
-                          fit: BoxFit.cover,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('receipt_001.jpg', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: darkText)),
-                            const SizedBox(height: 4),
-                            Text('120 KB', style: TextStyle(fontSize: 11, color: greyText)),
-                          ],
-                        ),
-                      ),
-                      Icon(Icons.close, size: 20, color: darkText),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF8FAFC),
-                    border: Border.all(color: const Color(0xFFCBD5E1), style: BorderStyle.solid), // In a real app this would be dotted
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Column(
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(Icons.upload_file_outlined, size: 18, color: darkText),
-                          const SizedBox(width: 8),
-                          Text('Change Receipt', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: darkText)),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Text('JPG, PNG up to 5MB', style: TextStyle(fontSize: 11, color: greyText)),
-                    ],
-                  ),
+          // Sticky Bottom Button
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.05),
+                  offset: const Offset(0, -4),
+                  blurRadius: 10,
                 ),
               ],
             ),
-          ),
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10, offset: const Offset(0, -5))],
-              ),
+            child: SizedBox(
+              width: double.infinity,
               child: ElevatedButton(
-                onPressed: () => Navigator.pop(context),
+                onPressed: _isLoading ? null : _updateExpense,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: greenAccent,
                   padding: const EdgeInsets.symmetric(vertical: 16),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
                   elevation: 0,
                 ),
-                child: const Text('Save Changes', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                child: _isLoading
+                    ? const SizedBox(
+                        height: 20,
+                        width: 20,
+                        child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                      )
+                    : const Text(
+                        'Save Changes',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
               ),
             ),
           ),
         ],
       ),
     );
+  }
+
+  String _monthName(int month) {
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+                    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return months[month - 1];
   }
 
   Widget _buildLabel(String text) {
@@ -258,7 +270,7 @@ class _EditExpenseScreenState extends State<EditExpenseScreen> {
       child: Text(
         text,
         style: TextStyle(
-          fontSize: 12,
+          fontSize: 13,
           fontWeight: FontWeight.bold,
           color: darkText,
         ),
@@ -266,58 +278,110 @@ class _EditExpenseScreenState extends State<EditExpenseScreen> {
     );
   }
 
-  Widget _buildTextField(TextEditingController controller, {IconData? prefixIcon, Color? prefixColor, int maxLines = 1}) {
+  Map<String, dynamic> _getCategoryStyle(String name) {
+    name = name.toLowerCase();
+    if (name.contains('accommodation') || name.contains('hotel')) {
+      return {'icon': Icons.hotel_outlined, 'iconColor': const Color(0xFF3B82F6)}; // blue
+    } else if (name.contains('food') || name.contains('dining')) {
+      return {'icon': Icons.restaurant_outlined, 'iconColor': const Color(0xFFF59E0B)}; // orange
+    } else if (name.contains('transport')) {
+      return {'icon': Icons.directions_bus_outlined, 'iconColor': const Color(0xFF8B5CF6)}; // purple
+    } else if (name.contains('attraction') || name.contains('activity')) {
+      return {'icon': Icons.local_activity_outlined, 'iconColor': const Color(0xFFEC4899)}; // pink
+    } else if (name.contains('shopping')) {
+      return {'icon': Icons.shopping_bag_outlined, 'iconColor': const Color(0xFF10B981)}; // green
+    } else {
+      return {'icon': Icons.more_horiz, 'iconColor': const Color(0xFF64748B)}; // grey
+    }
+  }
+
+  Widget _buildTextField({
+    required TextEditingController controller,
+    required String hint,
+    IconData? icon,
+    int maxLines = 1,
+    TextInputType? keyboardType,
+  }) {
     return TextField(
       controller: controller,
       maxLines: maxLines,
-      style: TextStyle(fontSize: 14, color: darkText),
+      keyboardType: keyboardType,
+      style: TextStyle(fontSize: 14, color: darkText, fontWeight: FontWeight.w500),
       decoration: InputDecoration(
-        filled: true,
-        fillColor: Colors.white,
+        hintText: hint,
+        hintStyle: TextStyle(color: darkText.withOpacity(0.7), fontWeight: FontWeight.w500),
+        prefixIcon: icon != null ? Icon(icon, color: greenAccent, size: 20) : null,
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: borderLight)),
-        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: borderLight)),
-        prefixIcon: prefixIcon != null ? Icon(prefixIcon, size: 18, color: prefixColor ?? greyText) : null,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: BorderSide(color: borderLight),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: BorderSide(color: borderLight),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: BorderSide(color: greenAccent),
+        ),
       ),
     );
   }
 
-  Widget _buildDropdown(String value, IconData? icon) {
+  Widget _buildDropdown({
+    required String value,
+    IconData? icon,
+    Color? iconColor,
+    required List<String> items,
+    required ValueChanged<String?> onChanged,
+    IconData Function(String)? iconBuilder,
+    Color Function(String)? colorBuilder,
+  }) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       decoration: BoxDecoration(
-        color: Colors.white,
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(color: borderLight),
-        borderRadius: BorderRadius.circular(8),
       ),
       child: DropdownButtonHideUnderline(
         child: DropdownButton<String>(
           value: value,
           isExpanded: true,
-          icon: Icon(Icons.keyboard_arrow_down, color: greyText),
-          items: [value].map((String val) {
+          icon: const Icon(Icons.keyboard_arrow_down, color: Color(0xFF64748B)),
+          items: items.map((String item) {
             return DropdownMenuItem<String>(
-              value: val,
+              value: item,
               child: Row(
                 children: [
-                  if (icon != null) ...[
-                    Icon(icon, size: 18, color: greyText),
-                    const SizedBox(width: 8),
-                  ],
-                  Expanded(
-                    child: Text(
-                      val,
-                      style: TextStyle(fontSize: 14, color: darkText),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
+                  Icon(iconBuilder != null ? iconBuilder(item) : icon, size: 20, color: colorBuilder != null ? colorBuilder(item) : iconColor),
+                  const SizedBox(width: 12),
+                  Text(item, style: TextStyle(fontSize: 14, color: darkText, fontWeight: FontWeight.w500)),
                 ],
               ),
             );
           }).toList(),
-          onChanged: (_) {},
+          onChanged: onChanged,
         ),
       ),
     );
   }
 }
+
+// Simple Custom Painter for dashed border
+class DashedRectPainter extends CustomPainter {
+  final Color color;
+  DashedRectPainter({required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 1.5
+      ..style = PaintingStyle.stroke;
+    canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(0, 0, size.width, size.height), const Radius.circular(12)), paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+

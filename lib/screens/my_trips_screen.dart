@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../services/supabase_service.dart';
+import '../services/places_service.dart';
 import 'create_trip_screen.dart';
 import 'itinerary_screen.dart';
 
@@ -26,9 +27,41 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
     setState(() => _isLoading = true);
     try {
       final trips = await SupabaseService.getTrips();
+      final now = DateTime.now();
+      
+      final upcomingTrips = trips.where((trip) {
+        if (trip['end_date'] != null) {
+          try {
+            final endDate = DateTime.parse(trip['end_date'].toString());
+            // It's upcoming if the end date is today or in the future
+            return endDate.isAfter(DateTime(now.year, now.month, now.day - 1));
+          } catch (_) {
+            return true; // Keep if we can't parse
+          }
+        }
+        return true; // Keep if no end date
+      }).toList();
+
+      // Auto-migrate old unsplash placeholders to real Google Places photos
+      bool needsSetState = false;
+      for (var i = 0; i < upcomingTrips.length; i++) {
+        final trip = upcomingTrips[i];
+        if (trip['image_url'] != null && trip['image_url'].toString().contains('unsplash.com/photo-1517154421773')) {
+          final dest = trip['destination'];
+          if (dest != null && dest.toString().isNotEmpty) {
+            final newUrl = await PlacesService.fetchPlacePhotoUrl(dest.toString());
+            if (newUrl != null) {
+              await SupabaseService.updateTripImage(trip['id'], newUrl);
+              upcomingTrips[i]['image_url'] = newUrl;
+              needsSetState = true;
+            }
+          }
+        }
+      }
+
       if (mounted) {
         setState(() {
-          _trips = trips;
+          _trips = upcomingTrips;
           _isLoading = false;
         });
       }
@@ -145,17 +178,10 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
                       ],
                     ),
                   )
-                : Padding(
+                : ListView.builder(
                     padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-                    child: GridView.builder(
-                      itemCount: _trips.length,
-                      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 2,
-                        crossAxisSpacing: 16.0,
-                        mainAxisSpacing: 16.0,
-                        childAspectRatio: 0.85,
-                      ),
-                      itemBuilder: (context, index) {
+                    itemCount: _trips.length,
+                    itemBuilder: (context, index) {
                         final trip = _trips[index];
                         final tripId = trip['id'].toString();
                         final title = trip['title'] ?? trip['destination'] ?? 'Trip';
@@ -180,54 +206,56 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
 
                         final isSelected = _selectedTripIds.contains(tripId);
 
-                        return InkWell(
-                          onTap: () {
-                            if (_isEditMode) {
-                              setState(() {
-                                if (isSelected) {
-                                  _selectedTripIds.remove(tripId);
-                                } else {
-                                  _selectedTripIds.add(tripId);
-                                }
-                              });
-                            } else {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (context) => ItineraryScreen(
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 16.0),
+                          child: InkWell(
+                            onTap: () {
+                              if (_isEditMode) {
+                                setState(() {
+                                  if (isSelected) {
+                                    _selectedTripIds.remove(tripId);
+                                  } else {
+                                    _selectedTripIds.add(tripId);
+                                  }
+                                });
+                              } else {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (context) => ItineraryScreen(
+                                      title: title,
+                                      location: location,
+                                      dates: dates,
+                                      imageUrl: image,
+                                      aiGeneratedItinerary: aiItinerary,
+                                      tripId: tripId,
+                                    ),
+                                  ),
+                                );
+                              }
+                            },
+                            borderRadius: BorderRadius.circular(16),
+                            child: Stack(
+                              children: [
+                                Container(
+                                  decoration: BoxDecoration(
+                                    border: isSelected
+                                        ? Border.all(color: Colors.red, width: 3)
+                                        : null,
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
+                                  child: _buildTripCard(
                                     title: title,
                                     location: location,
                                     dates: dates,
                                     imageUrl: image,
-                                    aiGeneratedItinerary: aiItinerary,
-                                    tripId: tripId,
+                                    status: 'Upcoming',
                                   ),
                                 ),
-                              );
-                            }
-                          },
-                          borderRadius: BorderRadius.circular(16),
-                          child: Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              Container(
-                                decoration: BoxDecoration(
-                                  border: isSelected
-                                      ? Border.all(color: Colors.red, width: 3)
-                                      : null,
-                                  borderRadius: BorderRadius.circular(16),
-                                ),
-                                child: _buildTripCard(
-                                  title: title,
-                                  location: location,
-                                  dates: dates,
-                                  imageUrl: image,
-                                ),
-                              ),
-                              if (_isEditMode)
-                                Positioned(
-                                  top: 8,
-                                  right: 8,
+                                if (_isEditMode)
+                                  Positioned(
+                                    top: 12,
+                                    right: 12,
                                   child: Container(
                                     decoration: BoxDecoration(
                                       shape: BoxShape.circle,
@@ -242,10 +270,10 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
                                 ),
                             ],
                           ),
-                        );
+                        ),
+                      );
                       },
                     ),
-                  ),
       ),
       floatingActionButton: FloatingActionButton(
         onPressed: _navigateAndCreateTrip,
@@ -266,68 +294,93 @@ class _MyTripsScreenState extends State<MyTripsScreen> {
     required String location,
     required String dates,
     required String imageUrl,
+    required String status,
   }) {
     return Container(
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
+        color: Colors.white,
         borderRadius: BorderRadius.circular(16),
-        image: DecorationImage(
-          image: NetworkImage(imageUrl),
-          fit: BoxFit.cover,
-        ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.1),
-            blurRadius: 8,
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 10,
             offset: const Offset(0, 4),
           ),
         ],
       ),
-      child: Container(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(16),
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              Colors.black.withOpacity(0.4),
-              Colors.black.withOpacity(0.2),
-              Colors.black.withOpacity(0.6),
-            ],
+      child: Row(
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: Image.network(
+              imageUrl,
+              width: 80,
+              height: 80,
+              fit: BoxFit.cover,
+            ),
           ),
-        ),
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              title,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-                height: 1.2,
-              ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF1E293B),
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                if (location.isNotEmpty && location != title)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2.0),
+                    child: Text(
+                      location,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                        color: Color(0xFF64748B),
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                const SizedBox(height: 4),
+                Text(
+                  dates,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: Color(0xFF64748B),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF1F5F9),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    status,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF475569),
+                    ),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 4),
-            Text(
-              location,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-            const Spacer(),
-            Text(
-              dates,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 12,
-                fontStyle: FontStyle.italic,
-              ),
-            ),
-          ],
-        ),
+          ),
+          const Icon(
+            Icons.chevron_right,
+            color: Color(0xFF94A3B8),
+          ),
+        ],
       ),
     );
   }

@@ -126,9 +126,9 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
                   _buildLabel('Category'),
                   _buildDropdown(
                     value: _selectedCategory,
-                    icon: Icons.restaurant_outlined,
-                    iconColor: const Color(0xFFF59E0B),
-                    items: ['Food & Dining', 'Accommodation', 'Transport', 'Attractions', 'Others'],
+                    items: ['Food & Dining', 'Accommodation', 'Transport', 'Attractions', 'Shopping', 'Others'],
+                    iconBuilder: (item) => _getCategoryStyle(item)['icon'],
+                    colorBuilder: (item) => _getCategoryStyle(item)['iconColor'],
                     onChanged: (val) => setState(() => _selectedCategory = val!),
                   ),
                   const SizedBox(height: 20),
@@ -260,6 +260,23 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     );
   }
 
+  Map<String, dynamic> _getCategoryStyle(String name) {
+    name = name.toLowerCase();
+    if (name.contains('accommodation') || name.contains('hotel')) {
+      return {'icon': Icons.hotel_outlined, 'iconColor': const Color(0xFF3B82F6)}; // blue
+    } else if (name.contains('food') || name.contains('dining')) {
+      return {'icon': Icons.restaurant_outlined, 'iconColor': const Color(0xFFF59E0B)}; // orange
+    } else if (name.contains('transport')) {
+      return {'icon': Icons.directions_bus_outlined, 'iconColor': const Color(0xFF8B5CF6)}; // purple
+    } else if (name.contains('attraction') || name.contains('activity')) {
+      return {'icon': Icons.local_activity_outlined, 'iconColor': const Color(0xFFEC4899)}; // pink
+    } else if (name.contains('shopping')) {
+      return {'icon': Icons.shopping_bag_outlined, 'iconColor': const Color(0xFF10B981)}; // green
+    } else {
+      return {'icon': Icons.more_horiz, 'iconColor': const Color(0xFF64748B)}; // grey
+    }
+  }
+
   Widget _buildTextField({
     required TextEditingController controller,
     required String hint,
@@ -295,10 +312,12 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
 
   Widget _buildDropdown({
     required String value,
-    required IconData icon,
-    required Color iconColor,
+    IconData? icon,
+    Color? iconColor,
     required List<String> items,
     required ValueChanged<String?> onChanged,
+    IconData Function(String)? iconBuilder,
+    Color Function(String)? colorBuilder,
   }) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
@@ -316,7 +335,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
               value: item,
               child: Row(
                 children: [
-                  Icon(icon, size: 20, color: iconColor),
+                  Icon(iconBuilder != null ? iconBuilder(item) : icon, size: 20, color: colorBuilder != null ? colorBuilder(item) : iconColor),
                   const SizedBox(width: 12),
                   Text(item, style: TextStyle(fontSize: 14, color: darkText, fontWeight: FontWeight.w500)),
                 ],

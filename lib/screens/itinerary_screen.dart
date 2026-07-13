@@ -1,10 +1,13 @@
 import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../services/supabase_service.dart';
 import '../services/places_service.dart';
 import '../services/pdf_service.dart';
+import 'add_note_screen.dart';
 
 class ItineraryScreen extends StatefulWidget {
   final String title;
@@ -42,11 +45,30 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
   Set<String> _expandedBudgetDays = {};
   bool _isDeleteMode = false;
   Set<String> _selectedActivityIds = {};
+  
+  List<Map<String, dynamic>> _notes = [];
+  bool _isLoadingNotes = false;
+  
+  String _selectedRecommendationCategory = 'All';
 
   @override
   void initState() {
     super.initState();
     _parseItinerary();
+    if (widget.tripId != null) {
+      _loadNotes();
+    }
+  }
+
+  Future<void> _loadNotes() async {
+    setState(() => _isLoadingNotes = true);
+    final notes = await SupabaseService.getTripNotes(widget.tripId!);
+    if (mounted) {
+      setState(() {
+        _notes = notes;
+        _isLoadingNotes = false;
+      });
+    }
   }
 
   void _parseItinerary() async {
@@ -755,14 +777,9 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
                     ),
                     
                   if (_selectedTabIndex == 3)
-                    const Padding(
-                      padding: EdgeInsets.all(40.0),
-                      child: Center(
-                        child: Text(
-                          'Content coming soon...',
-                          style: TextStyle(color: Colors.grey),
-                        ),
-                      ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 20.0),
+                      child: _buildNotesTab(),
                     ),
                     
                   const SizedBox(height: 32),
@@ -957,25 +974,7 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
                         ),
                   ),
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: () {},
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      side: const BorderSide(color: Color(0xFFCBD5E1)),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    ),
-                    child: const Row(
-                      mainAxisAlignment: MainAxisAlignment.center, 
-                      children: [
-                        Icon(Icons.share_outlined, color: Color(0xFF334155), size: 18), 
-                        SizedBox(width: 4), 
-                        Text('Share', style: TextStyle(color: Color(0xFF334155), fontWeight: FontWeight.bold, fontSize: 13))
-                      ]
-                    ),
-                  ),
-                ),
+
               ],
             ),
           ),
@@ -1593,13 +1592,15 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
           scrollDirection: Axis.horizontal,
           child: Row(
             children: [
-              _buildFilterChip('All', true, null),
+              _buildFilterChip('All', Icons.grid_view),
               const SizedBox(width: 8),
-              _buildFilterChip('Attractions', false, Icons.star_border),
+              _buildFilterChip('Attractions', Icons.star_border),
               const SizedBox(width: 8),
-              _buildFilterChip('Restaurants', false, Icons.restaurant_outlined),
+              _buildFilterChip('Restaurants', Icons.restaurant_outlined),
               const SizedBox(width: 8),
-              _buildFilterChip('Shopping', false, Icons.shopping_bag_outlined),
+              _buildFilterChip('Shopping', Icons.shopping_bag_outlined),
+              const SizedBox(width: 8),
+              _buildFilterChip('Accommodation', Icons.hotel_outlined),
             ],
           ),
         ),
@@ -1682,26 +1683,51 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
     );
   }
 
-  Widget _buildFilterChip(String label, bool isSelected, IconData? icon) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      decoration: BoxDecoration(
-        color: isSelected ? const Color(0xFF10B981) : Colors.white,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: isSelected ? const Color(0xFF10B981) : const Color(0xFFE2E8F0)),
-      ),
+  Widget _buildFilterChip(String label, IconData? icon) {
+    bool isSelected = _selectedRecommendationCategory == label;
+    return GestureDetector(
+      onTap: () {
+        setState(() {
+          _selectedRecommendationCategory = label;
+        });
+      },
       child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          if (icon != null) ...[
-            Icon(icon, size: 14, color: isSelected ? Colors.white : const Color(0xFF334155)),
-            const SizedBox(width: 6),
-          ],
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
-              color: isSelected ? Colors.white : const Color(0xFF334155),
+          if (isSelected)
+            Container(
+              width: 4,
+              height: 24,
+              margin: const EdgeInsets.only(right: 6),
+              decoration: BoxDecoration(
+                color: const Color(0xFF10B981),
+                borderRadius: BorderRadius.circular(4),
+              ),
+            ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            decoration: BoxDecoration(
+              color: isSelected ? const Color(0xFFECFDF5) : Colors.white,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                color: isSelected ? const Color(0xFF10B981) : const Color(0xFFE2E8F0),
+              ),
+            ),
+            child: Row(
+              children: [
+                if (icon != null) ...[
+                  Icon(icon, size: 14, color: isSelected ? const Color(0xFF10B981) : const Color(0xFF334155)),
+                  const SizedBox(width: 6),
+                ],
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: isSelected ? const Color(0xFF10B981) : const Color(0xFF334155),
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -1810,6 +1836,179 @@ class _ItineraryScreenState extends State<ItineraryScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  // --- Notes Tab UI Methods ---
+  
+  Widget _buildNotesTab() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Text(
+              'Trip Notes',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF111111)),
+            ),
+            ElevatedButton.icon(
+              onPressed: () async {
+                // Collect activities for dropdown
+                List<String> activities = [];
+                for (var day in _itineraryDays) {
+                  if (day['activities'] != null) {
+                    for (var act in day['activities']) {
+                      if (act['title'] != null) {
+                        activities.add(act['title'].toString());
+                      }
+                    }
+                  }
+                }
+                
+                final result = await Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => AddNoteScreen(
+                      tripId: widget.tripId ?? '',
+                      availableActivities: activities.toSet().toList(),
+                    ),
+                  ),
+                );
+                
+                if (result == true) {
+                  _loadNotes();
+                }
+              },
+              icon: const Icon(Icons.add, size: 18, color: Colors.white),
+              label: const Text('Add Note', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: primaryTeal,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 20),
+        
+        if (_isLoadingNotes)
+          const Center(child: Padding(padding: EdgeInsets.all(40.0), child: CircularProgressIndicator()))
+        else if (_notes.isEmpty)
+          Center(
+            child: Padding(
+              padding: const EdgeInsets.all(40.0),
+              child: Column(
+                children: [
+                  Icon(Icons.note_alt_outlined, size: 48, color: Colors.grey.shade300),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'No notes yet',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF64748B)),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Add reminders, packing lists, or ideas.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 14, color: Color(0xFF94A3B8)),
+                  ),
+                ],
+              ),
+            ),
+          )
+        else
+          ListView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: _notes.length,
+            itemBuilder: (context, index) {
+              final note = _notes[index];
+              return Container(
+                margin: const EdgeInsets.only(bottom: 16),
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                  boxShadow: [
+                    BoxShadow(color: Colors.black.withOpacity(0.02), blurRadius: 8, offset: const Offset(0, 2)),
+                  ],
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF1F5F9),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            note['category'] ?? 'General',
+                            style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Color(0xFF64748B)),
+                          ),
+                        ),
+                        if (note['date'] != null)
+                          Text(
+                            DateFormat('dd MMM yyyy').format(DateTime.parse(note['date'])),
+                            style: const TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      note['title'] ?? '',
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF111111)),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      note['content'] ?? '',
+                      style: const TextStyle(fontSize: 14, color: Color(0xFF475569), height: 1.5),
+                    ),
+                    if (note['related_to'] != null && note['related_to'].toString().isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          const Icon(Icons.location_on_outlined, size: 14, color: Color(0xFF94A3B8)),
+                          const SizedBox(width: 4),
+                          Text(
+                            note['related_to'],
+                            style: const TextStyle(fontSize: 12, color: Color(0xFF94A3B8), fontStyle: FontStyle.italic),
+                          ),
+                        ],
+                      ),
+                    ],
+                    if (note['photos'] != null && (note['photos'] as List).isNotEmpty) ...[
+                      const SizedBox(height: 16),
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: (note['photos'] as List).map<Widget>((photoUrl) {
+                            return Container(
+                              margin: const EdgeInsets.only(right: 8),
+                              width: 60,
+                              height: 60,
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(8),
+                                image: DecorationImage(
+                                  // For now photoUrl might be a local path because we skip upload
+                                  image: FileImage(File(photoUrl)),
+                                  fit: BoxFit.cover,
+                                ),
+                              ),
+                            );
+                          }).toList(),
+                        ),
+                      ),
+                    ]
+                  ],
+                ),
+              );
+            },
+          ),
+      ],
     );
   }
 }

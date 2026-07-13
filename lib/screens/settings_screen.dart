@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'travel_preferences_screen.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'change_password_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -10,10 +10,11 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  bool _twoFactorAuth = true;
-
   @override
   Widget build(BuildContext context) {
+    final user = Supabase.instance.client.auth.currentUser;
+    final userEmail = user?.email ?? 'Unknown';
+
     return Scaffold(
       backgroundColor: const Color(0xFFF7F9FA),
       appBar: AppBar(
@@ -41,14 +42,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
             _buildSectionHeader('ACCOUNT'),
             _buildCard([
               _buildSettingItem(
-                icon: Icons.explore_outlined,
-                title: 'Travel Preferences',
-                subtitle: 'Coastal, Urban',
-              ),
-              const Divider(height: 1, color: Color(0xFFF0F0F0)),
-              _buildSettingItem(
                 icon: Icons.link,
                 title: 'Linked Accounts',
+                subtitle: userEmail,
               ),
             ]),
             const SizedBox(height: 24),
@@ -59,21 +55,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 icon: Icons.lock_outline,
                 title: 'Change Password',
               ),
-              const Divider(height: 1, color: Color(0xFFF0F0F0)),
-              _buildSettingItem(
-                icon: Icons.security_outlined,
-                title: 'Two-Factor Auth',
-                trailing: Switch(
-                  value: _twoFactorAuth,
-                  onChanged: (val) {
-                    setState(() {
-                      _twoFactorAuth = val;
-                    });
-                  },
-                  activeColor: Colors.white,
-                  activeTrackColor: const Color(0xFF0F4C5C), // Dark teal to match design
-                ),
-              ),
             ]),
             const SizedBox(height: 24),
             
@@ -82,11 +63,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
               _buildSettingItem(
                 icon: Icons.notifications_none,
                 title: 'Push Notifications',
-              ),
-              const Divider(height: 1, color: Color(0xFFF0F0F0)),
-              _buildSettingItem(
-                icon: Icons.mail_outline,
-                title: 'Email Newsletter',
               ),
               const Divider(height: 1, color: Color(0xFFF0F0F0)),
               _buildSettingItem(
@@ -177,12 +153,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           : null,
       trailing: trailing ?? const Icon(Icons.chevron_right, color: Colors.grey),
       onTap: () {
-        if (title == 'Travel Preferences') {
-          Navigator.push(
-            context,
-            MaterialPageRoute(builder: (context) => const TravelPreferencesScreen()),
-          );
-        } else if (title == 'Change Password') {
+        if (title == 'Change Password') {
           Navigator.push(
             context,
             MaterialPageRoute(builder: (context) => const ChangePasswordScreen()),
